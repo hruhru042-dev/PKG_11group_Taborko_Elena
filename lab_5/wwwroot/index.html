@@ -1,0 +1,1052 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Алгоритмы отсечения</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f5f5f5;
+            color: #111;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            background: #fff;
+            border-bottom: 1px solid #ccc;
+            padding: 8px 12px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        button, select, input {
+            padding: 4px 8px;
+            border: 1px solid #bbb;
+            background: #fff;
+            color: #111;
+            font-size: 12px;
+        }
+
+            button.active {
+                background: #111;
+                color: #fff;
+                border-color: #111;
+            }
+
+        .wrap {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .left {
+            flex: 1;
+            position: relative;
+            background: #fff;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .hud {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(255,255,255,0.9);
+            border: 1px solid #ccc;
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+
+        .right {
+            width: 320px;
+            border-left: 1px solid #ccc;
+            background: #fafafa;
+            padding: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 12px;
+        }
+
+        .box {
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+
+        .row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+            .row:last-child {
+                margin-bottom: 0;
+            }
+
+        input[type="number"] {
+            width: 100%;
+        }
+
+        textarea {
+            width: 100%;
+            font-family: monospace;
+            font-size: 11px;
+            padding: 6px;
+            border: 1px solid #bbb;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 4px 6px;
+            text-align: left;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        #report {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            background: #fff;
+        }
+
+        .grid2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .chart {
+            width: 100%;
+            height: 240px;
+            border: 1px solid #ddd;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <button class="tab active" data-tab="seg">Отрезки</button>
+        <button class="tab" data-tab="poly">Многоугольники</button>
+        <button class="tab" data-tab="bd">Big Data</button>
+        <button class="tab" data-tab="rep">Отчет</button>
+        <button id="btn-reset">Сброс</button>
+        <button id="btn-corner">Вырожденные</button>
+        <input type="file" id="file-in" accept=".txt">
+    </header>
+
+    <div class="wrap" id="work">
+        <div class="left">
+            <canvas id="cv"></canvas>
+            <div class="hud" id="hud">ε = 1e-7</div>
+        </div>
+
+        <div class="right">
+            <div class="box">
+                <div class="row">
+                    <span>Xmin</span><input type="number" id="w-xmin" step="1" value="-4">
+                    <span>Ymin</span><input type="number" id="w-ymin" step="1" value="-3">
+                </div>
+                <div class="row">
+                    <span>Xmax</span><input type="number" id="w-xmax" step="1" value="5">
+                    <span>Ymax</span><input type="number" id="w-ymax" step="1" value="4">
+                </div>
+                <div class="row">
+                    <button id="btn-win" style="width:100%">Окно</button>
+                </div>
+            </div>
+
+            <div class="box panel" id="p-seg">
+                <div class="row">
+                    <select id="seg-alg" style="width:100%">
+                        <option value="cs">Сазерленд-Коэн (y=kx+b)</option>
+                        <option value="lb">Лианг-Барски</option>
+                    </select>
+                </div>
+                <table>
+                    <thead><tr><th></th><th>С-К</th><th>Л-Б</th></tr></thead>
+                    <tbody>
+                        <tr><td>*/ /</td><td id="s-ops-cs">0</td><td id="s-ops-lb">0</td></tr>
+                        <tr><td>мс</td><td id="s-t-cs">0.00</td><td id="s-t-lb">0.00</td></tr>
+                        <tr><td>Вид.</td><td id="s-v-cs">0</td><td id="s-v-lb">0</td></tr>
+                    </tbody>
+                </table>
+                <div class="row" style="margin-top:8px"><button id="btn-parse" style="width:100%">Применить текст</button></div>
+                <textarea id="txt-in" rows="7"></textarea>
+            </div>
+
+            <div class="box panel hidden" id="p-poly">
+                <div class="row">
+                    <select id="poly-alg" style="width:100%">
+                        <option value="wa">Уайлер-Атертон</option>
+                        <option value="sh">Сазерленд-Ходжман</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <button id="p-conc">Вогнутый</button>
+                    <button id="p-hole">Дыра</button>
+                    <button id="p-vert">Вершины</button>
+                    <button id="p-conv">Выпуклый</button>
+                </div>
+                <div id="p-info">Контуров: 0</div>
+            </div>
+
+            <div class="box panel hidden" id="p-bd">
+                <div class="row">
+                    <span>N</span><input type="number" id="bd-n" value="500000" step="50000">
+                    <span>Depth</span><input type="number" id="bd-d" value="7" min="1" max="10">
+                </div>
+                <div class="row">
+                    <label><input type="checkbox" id="bd-qt" checked> Quadtree</label>
+                    <label><input type="checkbox" id="bd-aabb" checked> AABB маска</label>
+                    <label><input type="checkbox" id="bd-grid"> Сетка</label>
+                </div>
+                <div class="row">
+                    <button id="btn-gen" style="width:100%">Генерировать</button>
+                </div>
+                <table>
+                    <tbody>
+                        <tr><td>Дерево</td><td id="bd-build">0 мс</td></tr>
+                        <tr><td>Кадр</td><td id="bd-clip">0.00 мс</td></tr>
+                        <tr><td>Кандидаты</td><td id="bd-cand">0</td></tr>
+                        <tr><td>Видимые</td><td id="bd-vis">0</td></tr>
+                        <tr><td>FPS</td><td id="bd-fps">60</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="box">
+                <table>
+                    <thead><tr><th>Кейс</th><th>Статус</th></tr></thead>
+                    <tbody id="tc-body">
+                        <tr><td>На границе окна</td><td id="tc-edge">-</td></tr>
+                        <tr><td>Точка (L=0) в углу</td><td id="tc-pt">-</td></tr>
+                        <tr><td>Через угол окна</td><td id="tc-vert">-</td></tr>
+                        <tr><td>Распад полигона</td><td id="tc-split">-</td></tr>
+                        <tr><td>Дыра в полигоне</td><td id="tc-hole">-</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="report" class="hidden">
+        <div class="grid2">
+            <div style="grid-column:span 2"><button id="btn-bench">Запустить замеры (500 000)</button></div>
+            <div>
+                <div>Глубина Quadtree (мс)</div>
+                <canvas id="ch-depth" class="chart"></canvas>
+            </div>
+            <div>
+                <div>Площадь окна (мс)</div>
+                <canvas id="ch-dens" class="chart"></canvas>
+            </div>
+            <div style="grid-column:span 2">
+                <table>
+                    <thead><tr><th>Метод</th><th>мс</th><th>*/ /</th><th>Ускорение</th></tr></thead>
+                    <tbody id="bench-tb"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+const EPS = 1e-7;
+const eq = (a, b) => Math.abs(a - b) <= EPS;
+const lt = (a, b) => a < b - EPS;
+const le = (a, b) => a <= b + EPS;
+const gt = (a, b) => a > b + EPS;
+const ge = (a, b) => a >= b - EPS;
+
+function outCode(x, y, xmin, ymin, xmax, ymax) {
+          let c = 0;
+          if (lt(x, xmin)) c |= 1;
+          else if (gt(x, xmax)) c |= 2;
+          if (lt(y, ymin)) c |= 4;
+          else if (gt(y, ymax)) c |= 8;
+          return c;
+}
+
+function clipSC(x1, y1, x2, y2, xmin, ymin, xmax, ymax, st) {
+          let c1 = outCode(x1, y1, xmin, ymin, xmax, ymax);
+          let c2 = outCode(x2, y2, xmin, ymin, xmax, ymax);
+          if (eq(x1, x2) && eq(y1, y2)) return c1 === 0 ? { x1, y1, x2, y2, vis: true } : { vis: false };
+          const vert = eq(x1, x2), horiz = eq(y1, y2);
+          let k = 0, b = 0, ready = false, it = 0;
+          while (it++ < 16) {
+            if ((c1 | c2) === 0) return { x1, y1, x2, y2, vis: true };
+            if ((c1 & c2) !== 0) return { vis: false };
+            const out = c1 ? c1 : c2;
+            if (!vert && !horiz && !ready) {
+              k = (y2 - y1) / (x2 - x1);
+              b = y1 - k * x1;
+              st.ops += 2;
+              ready = true;
+            }
+            let x = 0, y = 0;
+            if (out & 8) { y = ymax; x = vert ? x1 : ((ymax - b) / k); if (!vert) st.ops++; }
+            else if (out & 4) { y = ymin; x = vert ? x1 : ((ymin - b) / k); if (!vert) st.ops++; }
+            else if (out & 2) { x = xmax; y = horiz ? y1 : (k * xmax + b); if (!horiz) st.ops++; }
+            else if (out & 1) { x = xmin; y = horiz ? y1 : (k * xmin + b); if (!horiz) st.ops++; }
+            if (out === c1) { x1 = x; y1 = y; c1 = outCode(x1, y1, xmin, ymin, xmax, ymax); }
+            else { x2 = x; y2 = y; c2 = outCode(x2, y2, xmin, ymin, xmax, ymax); }
+          }
+          return { vis: false };
+}
+
+function clipLB(x1, y1, x2, y2, xmin, ymin, xmax, ymax, st) {
+          const dx = x2 - x1, dy = y2 - y1;
+          if (eq(dx, 0) && eq(dy, 0)) {
+            return (ge(x1, xmin) && le(x1, xmax) && ge(y1, ymin) && le(y1, ymax)) ? { x1, y1, x2, y2, vis: true } : { vis: false };
+          }
+          let t0 = 0, t1 = 1;
+          const p = [-dx, dx, -dy, dy];
+          const q = [x1 - xmin, xmax - x1, y1 - ymin, ymax - y1];
+          for (let i = 0; i < 4; i++) {
+            if (eq(p[i], 0)) { if (lt(q[i], 0)) return { vis: false }; }
+            else {
+              const r = q[i] / p[i]; st.ops++;
+              if (p[i] < 0) { if (gt(r, t1)) return { vis: false }; if (gt(r, t0)) t0 = r; }
+              else { if (lt(r, t0)) return { vis: false }; if (lt(r, t1)) t1 = r; }
+            }
+          }
+          let nx1 = x1, ny1 = y1, nx2 = x2, ny2 = y2;
+          if (gt(t0, 0)) { nx1 = x1 + t0 * dx; ny1 = y1 + t0 * dy; st.ops += 2; }
+          if (lt(t1, 1)) { nx2 = x1 + t1 * dx; ny2 = y1 + t1 * dy; st.ops += 2; }
+          return { x1: nx1, y1: ny1, x2: nx2, y2: ny2, vis: true };
+}
+
+function area2(pts) {
+          let a = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const j = (i + 1) % pts.length;
+            a += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+          }
+          return a * 0.5;
+}
+const toCCW = pts => area2(pts) < 0 ? [...pts].reverse() : [...pts];
+const toCW = pts => area2(pts) > 0 ? [...pts].reverse() : [...pts];
+
+function clipSH(subj, xmin, ymin, xmax, ymax) {
+          if (!subj || subj.length < 3) return [];
+          let out = [...subj];
+          const edges = [
+            { ins: p => ge(p.x, xmin), hit: (a, b) => ({ x: xmin, y: a.y + (b.y - a.y) * (xmin - a.x) / (b.x - a.x) }) },
+            { ins: p => le(p.x, xmax), hit: (a, b) => ({ x: xmax, y: a.y + (b.y - a.y) * (xmax - a.x) / (b.x - a.x) }) },
+            { ins: p => ge(p.y, ymin), hit: (a, b) => ({ x: a.x + (b.x - a.x) * (ymin - a.y) / (b.y - a.y), y: ymin }) },
+            { ins: p => le(p.y, ymax), hit: (a, b) => ({ x: a.x + (b.x - a.x) * (ymax - a.y) / (b.y - a.y), y: ymax }) }
+          ];
+          for (const e of edges) {
+            const inp = out; out = [];
+            if (!inp.length) break;
+            let s = inp[inp.length - 1];
+            for (const p of inp) {
+              if (e.ins(p)) { if (!e.ins(s)) out.push(e.hit(s, p)); out.push(p); }
+              else if (e.ins(s)) out.push(e.hit(s, p));
+              s = p;
+            }
+          }
+          return out.length >= 3 ? [{ points: out, isHole: false }] : [];
+}
+
+function ptInPoly(pt, poly) {
+          let ins = false;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+            const cr = (pt.y - yi) * (xj - xi) - (pt.x - xi) * (yj - yi);
+            if (Math.abs(cr) <= EPS && ge(pt.x, Math.min(xi, xj)) && le(pt.x, Math.max(xi, xj)) && ge(pt.y, Math.min(yi, yj)) && le(pt.y, Math.max(yi, yj))) return true;
+            if (((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi + 1e-30) + xi)) ins = !ins;
+          }
+          return ins;
+}
+
+function segHit(a, b, c, d) {
+          const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
+          const den = rx * sy - ry * sx;
+          if (Math.abs(den) <= EPS) return null;
+          const qpx = c.x - a.x, qpy = c.y - a.y;
+          const t = (qpx * sy - qpy * sx) / den;
+          const u = (qpx * ry - qpy * rx) / den;
+          if (ge(t, 0) && le(t, 1) && ge(u, 0) && le(u, 1)) {
+            const tc = Math.max(0, Math.min(1, t)), uc = Math.max(0, Math.min(1, u));
+            return { x: a.x + tc * rx, y: a.y + tc * ry, t: tc, u: uc };
+          }
+          return null;
+}
+
+function clipWA(outer, holes, xmin, ymin, xmax, ymax) {
+          const clip = toCCW([{ x: xmin, y: ymin }, { x: xmax, y: ymin }, { x: xmax, y: ymax }, { x: xmin, y: ymax }]);
+          const conts = [toCCW(outer), ...holes.filter(h => h.length >= 3).map(toCW)];
+          const sLists = conts.map(c => c.map(p => ({ x: p.x, y: p.y, isInt: false })));
+          const cList = clip.map(p => ({ x: p.x, y: p.y, isInt: false }));
+          const sIns = conts.map(c => c.map(() => []));
+          const cIns = clip.map(() => []);
+          let hasHit = false;
+
+          for (let ci = 0; ci < conts.length; ci++) {
+            const sc = conts[ci];
+            for (let i = 0; i < sc.length; i++) {
+              const a = sc[i], b = sc[(i + 1) % sc.length];
+              for (let j = 0; j < clip.length; j++) {
+                const c = clip[j], d = clip[(j + 1) % clip.length];
+                const h = segHit(a, b, c, d);
+                if (h) {
+                  if (eq(h.t, 1) || eq(h.u, 1)) continue;
+                  const cr = (d.x - c.x) * (b.y - a.y) - (d.y - c.y) * (b.x - a.x);
+                  if (Math.abs(cr) <= EPS) continue;
+                  const ent = cr > 0;
+                  const ns = { x: h.x, y: h.y, isInt: true, ent, vis: false, partner: null, t: h.t };
+                  const nc = { x: h.x, y: h.y, isInt: true, ent, vis: false, partner: ns, u: h.u };
+                  ns.partner = nc;
+                  sIns[ci][i].push(ns);
+                  cIns[j].push(nc);
+                  hasHit = true;
+                }
+              }
+            }
+          }
+
+          if (!hasHit) {
+            const res = [];
+            if (ptInPoly(outer[0], clip)) {
+              res.push({ points: toCCW(outer), isHole: false });
+              for (const h of holes) if (ptInPoly(h[0], clip)) res.push({ points: toCW(h), isHole: true });
+              return res;
+            }
+            if (ptInPoly(clip[0], outer)) {
+              let inH = false;
+              for (const h of holes) if (ptInPoly(clip[0], h)) inH = true;
+              if (!inH) {
+                res.push({ points: clip, isHole: false });
+                for (const h of holes) if (ptInPoly(h[0], clip)) res.push({ points: toCW(h), isHole: true });
+              }
+            }
+            return res;
+          }
+
+          function link(base, insArr, key) {
+            const arr = [];
+            for (let i = 0; i < base.length; i++) {
+              arr.push(base[i]);
+              const sorted = [...insArr[i]].sort((p, q) => p[key] - q[key]);
+              arr.push(...sorted);
+            }
+            for (let i = 0; i < arr.length; i++) arr[i].next = arr[(i + 1) % arr.length];
+            return arr;
+          }
+
+          const allS = [];
+          for (let ci = 0; ci < sLists.length; ci++) allS.push(...link(sLists[ci], sIns[ci], 't'));
+          link(cList, cIns, 'u');
+
+          const out = [];
+          for (const st of allS) {
+            if (st.isInt && st.ent && !st.vis) {
+              const poly = [];
+              let cur = st, onS = true, g = 0;
+              while (g++ < 2000) {
+                cur.vis = true;
+                if (cur.partner) cur.partner.vis = true;
+                if (!poly.length || !eq(poly[poly.length - 1].x, cur.x) || !eq(poly[poly.length - 1].y, cur.y)) poly.push({ x: cur.x, y: cur.y });
+                if (cur.isInt) {
+                  if (onS && !cur.ent) { cur = cur.partner; onS = false; }
+                  else if (!onS && cur.ent) { cur = cur.partner; onS = true; }
+                }
+                cur = cur.next;
+                if (cur === st || (cur.partner && cur.partner === st)) break;
+              }
+              if (poly.length >= 3 && Math.abs(area2(poly)) > EPS) out.push({ points: poly, isHole: area2(poly) < 0 });
+            }
+          }
+
+          for (const h of holes) {
+            let hitW = false;
+            for (let i = 0; i < h.length; i++) {
+              for (let j = 0; j < clip.length; j++) if (segHit(h[i], h[(i + 1) % h.length], clip[j], clip[(j + 1) % clip.length])) hitW = true;
+            }
+            if (!hitW && ptInPoly(h[0], clip)) out.push({ points: toCW(h), isHole: true });
+          }
+          return out;
+}
+
+class QTNode {
+          constructor(xmin, ymin, xmax, ymax, d, md) {
+            this.xmin = xmin; this.ymin = ymin; this.xmax = xmax; this.ymax = ymax;
+            this.d = d; this.md = md; this.idx = []; this.ch = null;
+          }
+          split() {
+            const mx = (this.xmin + this.xmax) * 0.5, my = (this.ymin + this.ymax) * 0.5, nd = this.d + 1;
+            this.ch = [
+              new QTNode(this.xmin, this.ymin, mx, my, nd, this.md),
+              new QTNode(mx, this.ymin, this.xmax, my, nd, this.md),
+              new QTNode(this.xmin, my, mx, this.ymax, nd, this.md),
+              new QTNode(mx, my, this.xmax, this.ymax, nd, this.md)
+            ];
+          }
+          insert(id, sx1, sy1, sx2, sy2) {
+            if (this.d >= this.md) { this.idx.push(id); return; }
+            if (!this.ch) {
+              if (this.idx.length < 32) { this.idx.push(id); return; }
+              this.split();
+              const old = this.idx; this.idx = [];
+              for (let i = 0; i < old.length; i++) {
+                const k = old[i];
+                this.toCh(k, bd.bx1[k], bd.by1[k], bd.bx2[k], bd.by2[k]);
+              }
+            }
+            this.toCh(id, sx1, sy1, sx2, sy2);
+          }
+          toCh(id, sx1, sy1, sx2, sy2) {
+            const mx = (this.xmin + this.xmax) * 0.5, my = (this.ymin + this.ymax) * 0.5;
+            if (sx2 <= mx && sy2 <= my) this.ch[0].insert(id, sx1, sy1, sx2, sy2);
+            else if (sx1 >= mx && sy2 <= my) this.ch[1].insert(id, sx1, sy1, sx2, sy2);
+            else if (sx2 <= mx && sy1 >= my) this.ch[2].insert(id, sx1, sy1, sx2, sy2);
+            else if (sx1 >= mx && sy1 >= my) this.ch[3].insert(id, sx1, sy1, sx2, sy2);
+            else this.idx.push(id);
+          }
+          query(wx1, wy1, wx2, wy2, fn) {
+            if (this.xmax < wx1 - EPS || this.xmin > wx2 + EPS || this.ymax < wy1 - EPS || this.ymin > wy2 + EPS) return;
+            for (let i = 0; i < this.idx.length; i++) fn(this.idx[i]);
+            if (this.ch) for (let i = 0; i < 4; i++) this.ch[i].query(wx1, wy1, wx2, wy2, fn);
+          }
+}
+
+const bd = {
+          n: 0, x1: null, y1: null, x2: null, y2: null,
+          bx1: null, by1: null, bx2: null, by2: null, mask: null,
+          root: null, wb: { xmin: -50, ymin: -50, xmax: 50, ymax: 50 },
+          buf: new Float32Array(200000 * 4), vis: 0, cand: 0, clipMs: 0, buildMs: 0
+};
+
+function aabbMask(x1, y1, x2, y2, wb) {
+          const mx = (wb.xmin + wb.xmax) * 0.5, my = (wb.ymin + wb.ymax) * 0.5;
+          let m = 0;
+          if (x1 <= mx) m |= 1;
+          if (x2 >= mx) m |= 2;
+          if (y1 <= my) m |= 4;
+          if (y2 >= my) m |= 8;
+          return m;
+}
+
+function genBD(n, md) {
+          const t0 = performance.now();
+          bd.n = n;
+          bd.x1 = new Float32Array(n); bd.y1 = new Float32Array(n);
+          bd.x2 = new Float32Array(n); bd.y2 = new Float32Array(n);
+          bd.bx1 = new Float32Array(n); bd.by1 = new Float32Array(n);
+          bd.bx2 = new Float32Array(n); bd.by2 = new Float32Array(n);
+          bd.mask = new Uint8Array(n);
+          if (bd.buf.length < n * 4) bd.buf = new Float32Array(n * 4);
+
+          let seed = 133742;
+          const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+          const root = new QTNode(bd.wb.xmin, bd.wb.ymin, bd.wb.xmax, bd.wb.ymax, 0, md);
+          const sx = bd.wb.xmax - bd.wb.xmin, sy = bd.wb.ymax - bd.wb.ymin;
+
+          for (let i = 0; i < n; i++) {
+            const ax = bd.wb.xmin + rnd() * sx, ay = bd.wb.ymin + rnd() * sy;
+            const len = 0.3 + rnd() * 3.5, ang = rnd() * Math.PI * 2;
+            const bx = ax + Math.cos(ang) * len, by = ay + Math.sin(ang) * len;
+            bd.x1[i] = ax; bd.y1[i] = ay; bd.x2[i] = bx; bd.y2[i] = by;
+            const x1 = ax < bx ? ax : bx, x2 = ax > bx ? ax : bx;
+            const y1 = ay < by ? ay : by, y2 = ay > by ? ay : by;
+            bd.bx1[i] = x1; bd.by1[i] = y1; bd.bx2[i] = x2; bd.by2[i] = y2;
+            bd.mask[i] = aabbMask(x1, y1, x2, y2, bd.wb);
+            root.insert(i, x1, y1, x2, y2);
+          }
+          bd.root = root;
+          bd.buildMs = performance.now() - t0;
+}
+
+function runBD(wx1, wy1, wx2, wy2, useQT, useAABB) {
+          const t0 = performance.now();
+          let vis = 0, cand = 0;
+          const wMask = aabbMask(wx1, wy1, wx2, wy2, bd.wb);
+          const test = i => {
+            cand++;
+            if (useAABB) {
+              if ((bd.mask[i] & wMask) === 0) return;
+              if (bd.bx2[i] < wx1 - EPS || bd.bx1[i] > wx2 + EPS || bd.by2[i] < wy1 - EPS || bd.by1[i] > wy2 + EPS) return;
+            }
+            const ax = bd.x1[i], ay = bd.y1[i], bx = bd.x2[i], by = bd.y2[i];
+            const dx = bx - ax, dy = by - ay;
+            let p0 = 0, p1 = 1;
+            if (Math.abs(dx) <= EPS) { if (ax < wx1 - EPS || ax > wx2 + EPS) return; }
+            else {
+              const inv = 1 / dx;
+              let r1 = (wx1 - ax) * inv, r2 = (wx2 - ax) * inv;
+              if (r1 > r2) { const t = r1; r1 = r2; r2 = t; }
+              if (r1 > p0) p0 = r1; if (r2 < p1) p1 = r2;
+              if (p0 > p1 + EPS) return;
+            }
+            if (Math.abs(dy) <= EPS) { if (ay < wy1 - EPS || ay > wy2 + EPS) return; }
+            else {
+              const inv = 1 / dy;
+              let r1 = (wy1 - ay) * inv, r2 = (wy2 - ay) * inv;
+              if (r1 > r2) { const t = r1; r1 = r2; r2 = t; }
+              if (r1 > p0) p0 = r1; if (r2 < p1) p1 = r2;
+              if (p0 > p1 + EPS) return;
+            }
+            const o = vis * 4;
+            bd.buf[o] = ax + p0 * dx; bd.buf[o + 1] = ay + p0 * dy;
+            bd.buf[o + 2] = ax + p1 * dx; bd.buf[o + 3] = ay + p1 * dy;
+            vis++;
+          };
+          if (useQT && bd.root) bd.root.query(wx1, wy1, wx2, wy2, test);
+          else for (let i = 0; i < bd.n; i++) test(i);
+          bd.vis = vis; bd.cand = cand; bd.clipMs = performance.now() - t0;
+}
+
+const DEFAULT_SEGS = [
+          { x1: -6, y1: -1, x2: 7, y2: 5 },
+          { x1: -2, y1: -5, x2: 3, y2: 6 },
+          { x1: -4, y1: -3, x2: 5, y2: -3 },
+          { x1: 5, y1: 4, x2: 5, y2: 4 },
+          { x1: -7, y1: 2, x2: -1, y2: 2 }
+];
+
+const st = {
+          tab: 'seg',
+          win: { xmin: -4, ymin: -3, xmax: 5, ymax: 4 },
+          cam: { ox: 0, oy: 0, sc: 42 },
+          segs: DEFAULT_SEGS.map(s => ({ ...s })),
+          outer: [], holes: [],
+          drag: { active: false, type: null, idx: -1, wx: 0, wy: 0, sx: 0, sy: 0, win0: null },
+          fps: 60, fc: 0, ft: performance.now()
+};
+
+function activateTab(tabName) {
+          st.tab = tabName;
+          document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === tabName));
+          if (tabName === 'rep') {
+            document.getElementById('work').classList.add('hidden');
+            document.getElementById('report').classList.remove('hidden');
+          } else {
+            document.getElementById('work').classList.remove('hidden');
+            document.getElementById('report').classList.add('hidden');
+            document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById('p-' + tabName).classList.remove('hidden');
+            if (tabName === 'bd' && !bd.n) {
+              genBD(+document.getElementById('bd-n').value || 500000, +document.getElementById('bd-d').value || 7);
+              document.getElementById('bd-build').textContent = bd.buildMs.toFixed(1) + ' мс';
+              st.cam.sc = 6.5; st.win = { xmin: -18, ymin: -14, xmax: 18, ymax: 14 }; syncWin();
+            } else if ((tabName === 'seg' || tabName === 'poly') && st.cam.sc < 15) {
+              st.cam.sc = 42; st.win = { xmin: -4, ymin: -3, xmax: 5, ymax: 4 }; syncWin();
+            }
+          }
+}
+
+function updateCornerChecks() {
+          const { xmin, ymin, xmax, ymax } = st.win;
+          const s = { ops: 0 };
+          const eRes = clipSC(xmin, ymin, xmax, ymin, xmin, ymin, xmax, ymax, s);
+          document.getElementById('tc-edge').textContent = (eRes.vis && eq(eRes.x1, xmin) && eq(eRes.x2, xmax)) ? 'OK' : 'FAIL';
+
+          const pRes = clipSC(xmax, ymax, xmax, ymax, xmin, ymin, xmax, ymax, s);
+          document.getElementById('tc-pt').textContent = (pRes.vis && eq(pRes.x1, xmax) && eq(pRes.y1, ymax)) ? 'OK' : 'FAIL';
+
+          const vRes = clipLB(xmin - 2, ymin - 2, xmax + 2, ymax + 2, xmin, ymin, xmax, ymax, s);
+          document.getElementById('tc-vert').textContent = (vRes.vis && eq(vRes.x1, xmin) && eq(vRes.x2, xmax)) ? 'OK' : 'FAIL';
+
+          const concOuter = [
+            { x: xmin - 1.5, y: ymin + 1 }, { x: xmin + 2.5, y: ymax + 1.5 },
+            { x: (xmin + xmax) * 0.5, y: ymin - 1.2 }, { x: xmax - 2.5, y: ymax + 1.5 },
+            { x: xmax + 1.5, y: ymin + 1 }, { x: xmax - 1, y: ymin - 1.5 }, { x: xmin + 1, y: ymin - 1.5 }
+          ];
+          const splitRes = clipWA(concOuter, [], xmin, ymin, xmax, ymax).filter(c => !c.isHole);
+          document.getElementById('tc-split').textContent = splitRes.length >= 2 ? 'OK' : 'FAIL';
+
+          const holeOuter = [{ x: xmin - 1, y: ymin - 1 }, { x: xmax + 1, y: ymin - 1 }, { x: xmax + 1, y: ymax + 1 }, { x: xmin - 1, y: ymax + 1 }];
+          const cx = (xmin + xmax) * 0.5, cy = (ymin + ymax) * 0.5;
+          const holeInner = [[{ x: cx - 1.5, y: cy - 1.2 }, { x: cx + 1.5, y: cy - 1.2 }, { x: cx + 1.5, y: cy + 1.2 }, { x: cx - 1.5, y: cy + 1.2 }]];
+          const holeRes = clipWA(holeOuter, holeInner, xmin, ymin, xmax, ymax).filter(c => c.isHole);
+          document.getElementById('tc-hole').textContent = holeRes.length >= 1 ? 'OK' : 'FAIL';
+}
+
+function syncWin() {
+          document.getElementById('w-xmin').value = +st.win.xmin.toFixed(3);
+          document.getElementById('w-ymin').value = +st.win.ymin.toFixed(3);
+          document.getElementById('w-xmax').value = +st.win.xmax.toFixed(3);
+          document.getElementById('w-ymax').value = +st.win.ymax.toFixed(3);
+          updateCornerChecks();
+}
+
+function toTxt() {
+          const lines = [String(st.segs.length)];
+          for (const s of st.segs) lines.push(`${+s.x1.toFixed(4)} ${+s.y1.toFixed(4)} ${+s.x2.toFixed(4)} ${+s.y2.toFixed(4)}`);
+          lines.push(`${+st.win.xmin.toFixed(4)} ${+st.win.ymin.toFixed(4)} ${+st.win.xmax.toFixed(4)} ${+st.win.ymax.toFixed(4)}`);
+          document.getElementById('txt-in').value = lines.join('\n');
+}
+
+function fromTxt(raw) {
+          const nums = raw.trim().split(/\s+/).map(Number).filter(v => !Number.isNaN(v));
+          if (nums.length < 5) return;
+          const n = Math.floor(nums[0]), arr = [];
+          let p = 1;
+          for (let i = 0; i < n && p + 3 < nums.length; i++, p += 4) arr.push({ x1: nums[p], y1: nums[p + 1], x2: nums[p + 2], y2: nums[p + 3] });
+          if (p + 3 < nums.length) {
+            st.win.xmin = Math.min(nums[p], nums[p + 2]); st.win.xmax = Math.max(nums[p], nums[p + 2]);
+            st.win.ymin = Math.min(nums[p + 1], nums[p + 3]); st.win.ymax = Math.max(nums[p + 1], nums[p + 3]);
+            syncWin();
+          }
+          if (arr.length) st.segs = arr;
+}
+
+function setPoly(kind) {
+          const w = st.win;
+          st.holes = [];
+          if (kind === 'conc') {
+            st.outer = [
+              { x: w.xmin - 1.5, y: w.ymin + 1 }, { x: w.xmin + 2.5, y: w.ymax + 1.5 },
+              { x: (w.xmin + w.xmax) * 0.5, y: w.ymin - 1.2 }, { x: w.xmax - 2.5, y: w.ymax + 1.5 },
+              { x: w.xmax + 1.5, y: w.ymin + 1 }, { x: w.xmax - 1, y: w.ymin - 1.5 }, { x: w.xmin + 1, y: w.ymin - 1.5 }
+            ];
+          } else if (kind === 'hole') {
+            st.outer = [{ x: w.xmin - 1, y: w.ymin - 1 }, { x: w.xmax + 1, y: w.ymin - 1 }, { x: w.xmax + 1, y: w.ymax + 1 }, { x: w.xmin - 1, y: w.ymax + 1 }];
+            const cx = (w.xmin + w.xmax) * 0.5, cy = (w.ymin + w.ymax) * 0.5;
+            st.holes = [[{ x: cx - 1.5, y: cy - 1.2 }, { x: cx + 1.5, y: cy - 1.2 }, { x: cx + 1.5, y: cy + 1.2 }, { x: cx - 1.5, y: cy + 1.2 }]];
+          } else if (kind === 'vert') {
+            st.outer = [{ x: w.xmin - 2, y: w.ymin - 2 }, { x: w.xmax + 2, y: w.ymax + 2 }, { x: w.xmin - 2, y: w.ymax + 2 }];
+          } else {
+            st.outer = [{ x: w.xmin - 2, y: (w.ymin + w.ymax) * 0.5 }, { x: (w.xmin + w.xmax) * 0.5, y: w.ymax + 2 }, { x: w.xmax + 2, y: (w.ymin + w.ymax) * 0.5 }, { x: (w.xmin + w.xmax) * 0.5, y: w.ymin - 2 }];
+          }
+}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+function resize() {
+          const r = cv.parentElement.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          cv.width = r.width * dpr; cv.height = r.height * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+function w2s(wx, wy) {
+          const r = cv.parentElement.getBoundingClientRect();
+          return { x: r.width * 0.5 + st.cam.ox + wx * st.cam.sc, y: r.height * 0.5 + st.cam.oy - wy * st.cam.sc };
+}
+function s2w(sx, sy) {
+          const r = cv.parentElement.getBoundingClientRect();
+          return { x: (sx - r.width * 0.5 - st.cam.ox) / st.cam.sc, y: (r.height * 0.5 + st.cam.oy - sy) / st.cam.sc };
+}
+
+function drawGrid() {
+          const r = cv.parentElement.getBoundingClientRect(), w = r.width, h = r.height;
+          ctx.clearRect(0, 0, w, h);
+          const tl = s2w(0, 0), br = s2w(w, h);
+          const raw = 60 / st.cam.sc, p10 = Math.pow(10, Math.floor(Math.log10(raw)));
+          let step = p10;
+          if (raw / p10 > 5) step = 10 * p10; else if (raw / p10 > 2) step = 5 * p10; else if (raw / p10 > 1) step = 2 * p10;
+
+          ctx.font = '10px Arial'; ctx.fillStyle = '#555';
+          for (let gx = Math.floor(tl.x / step) * step; gx <= br.x; gx += step) {
+            const sx = w2s(gx, 0).x;
+            ctx.strokeStyle = Math.abs(gx) < 1e-9 ? '#888' : '#eee';
+            ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+            if (Math.abs(gx) > 1e-9) ctx.fillText(+gx.toFixed(3), sx + 2, Math.min(Math.max(w2s(0, 0).y + 11, 11), h - 3));
+          }
+          for (let gy = Math.floor(br.y / step) * step; gy <= tl.y; gy += step) {
+            const sy = w2s(0, gy).y;
+            ctx.strokeStyle = Math.abs(gy) < 1e-9 ? '#888' : '#eee';
+            ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+            if (Math.abs(gy) > 1e-9) ctx.fillText(+gy.toFixed(3), Math.min(Math.max(w2s(0, 0).x + 3, 3), w - 24), sy - 2);
+          }
+}
+
+function drawWin() {
+          const a = w2s(st.win.xmin, st.win.ymax), b = w2s(st.win.xmax, st.win.ymin);
+          ctx.strokeStyle = '#005cc5'; ctx.lineWidth = 2;
+          ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+          for (const c of [[st.win.xmin, st.win.ymax], [st.win.xmax, st.win.ymax], [st.win.xmin, st.win.ymin], [st.win.xmax, st.win.ymin]]) {
+            const p = w2s(c[0], c[1]); ctx.fillStyle = '#005cc5'; ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+          }
+}
+
+function drawQT(n) {
+          if (!n) return;
+          const a = w2s(n.xmin, n.ymax), b = w2s(n.xmax, n.ymin);
+          ctx.strokeStyle = 'rgba(120,80,200,0.25)'; ctx.lineWidth = 1;
+          ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+          if (n.ch) for (let i = 0; i < 4; i++) drawQT(n.ch[i]);
+}
+
+function loop() {
+          st.fc++;
+          const now = performance.now();
+          if (now - st.ft >= 500) {
+            st.fps = Math.round((st.fc * 1000) / (now - st.ft));
+            st.fc = 0; st.ft = now;
+            document.getElementById('bd-fps').textContent = st.fps;
+          }
+
+          if (st.tab !== 'rep') {
+            drawGrid();
+            const { xmin, ymin, xmax, ymax } = st.win;
+
+            if (st.tab === 'seg') {
+              for (const s of st.segs) {
+                const a = w2s(s.x1, s.y1), b = w2s(s.x2, s.y2);
+                ctx.strokeStyle = '#999'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+                ctx.fillStyle = '#444';
+                ctx.beginPath(); ctx.arc(a.x, a.y, 3.5, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill();
+              }
+              const scS = { ops: 0 }, lbS = { ops: 0 };
+              const t0 = performance.now();
+              const rSC = st.segs.map(s => clipSC(s.x1, s.y1, s.x2, s.y2, xmin, ymin, xmax, ymax, scS));
+              const tSC = performance.now() - t0;
+              const t1 = performance.now();
+              const rLB = st.segs.map(s => clipLB(s.x1, s.y1, s.x2, s.y2, xmin, ymin, xmax, ymax, lbS));
+              const tLB = performance.now() - t1;
+
+              const res = document.getElementById('seg-alg').value === 'cs' ? rSC : rLB;
+              for (const r of res) {
+                if (!r.vis) continue;
+                const a = w2s(r.x1, r.y1), b = w2s(r.x2, r.y2);
+                if (eq(r.x1, r.x2) && eq(r.y1, r.y2)) {
+                  ctx.fillStyle = '#1a7f37'; ctx.beginPath(); ctx.arc(a.x, a.y, 4.5, 0, Math.PI * 2); ctx.fill();
+                } else {
+                  ctx.strokeStyle = '#1a7f37'; ctx.lineWidth = 2.5;
+                  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+                  ctx.fillStyle = '#cf222e';
+                  ctx.beginPath(); ctx.arc(a.x, a.y, 3, 0, Math.PI * 2); ctx.fill();
+                  ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI * 2); ctx.fill();
+                }
+              }
+              document.getElementById('s-ops-cs').textContent = scS.ops; document.getElementById('s-ops-lb').textContent = lbS.ops;
+              document.getElementById('s-t-cs').textContent = tSC.toFixed(3); document.getElementById('s-t-lb').textContent = tLB.toFixed(3);
+              document.getElementById('s-v-cs').textContent = rSC.filter(x => x.vis).length; document.getElementById('s-v-lb').textContent = rLB.filter(x => x.vis).length;
+              document.getElementById('hud').textContent = `ε = 1e-7 | N = ${st.segs.length}`;
+            } else if (st.tab === 'poly') {
+              ctx.strokeStyle = '#999'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              st.outer.forEach((p, i) => { const s = w2s(p.x, p.y); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); });
+              ctx.closePath();
+              for (const h of st.holes) { h.forEach((p, i) => { const s = w2s(p.x, p.y); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); }); ctx.closePath(); }
+              ctx.stroke(); ctx.setLineDash([]);
+
+              const clipped = document.getElementById('poly-alg').value === 'wa'
+                ? clipWA(st.outer, st.holes, xmin, ymin, xmax, ymax)
+                : clipSH(st.outer, xmin, ymin, xmax, ymax);
+
+              if (clipped.length) {
+                ctx.fillStyle = 'rgba(26,127,55,0.22)'; ctx.strokeStyle = '#1a7f37'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (const c of clipped) { c.points.forEach((p, i) => { const s = w2s(p.x, p.y); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); }); ctx.closePath(); }
+                ctx.fill('evenodd'); ctx.stroke();
+              }
+              document.getElementById('p-info').textContent = `Контуров: ${clipped.filter(c => !c.isHole).length}, дыр: ${clipped.filter(c => c.isHole).length}`;
+              document.getElementById('hud').textContent = `ε = 1e-7 | Контуров: ${clipped.length}`;
+            } else if (st.tab === 'bd') {
+              const useQT = document.getElementById('bd-qt').checked;
+              const useAABB = document.getElementById('bd-aabb').checked;
+              if (document.getElementById('bd-grid').checked && bd.root) drawQT(bd.root);
+
+              ctx.strokeStyle = 'rgba(150,150,150,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
+              const step = Math.max(1, Math.floor(bd.n / 15000));
+              for (let i = 0; i < bd.n; i += step) {
+                const a = w2s(bd.x1[i], bd.y1[i]), b = w2s(bd.x2[i], bd.y2[i]);
+                ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+              }
+              ctx.stroke();
+
+              runBD(xmin, ymin, xmax, ymax, useQT, useAABB);
+
+              ctx.strokeStyle = '#1a7f37'; ctx.lineWidth = 1.5; ctx.beginPath();
+              const maxD = Math.min(bd.vis, 40000);
+              for (let i = 0; i < maxD; i++) {
+                const o = i * 4, a = w2s(bd.buf[o], bd.buf[o + 1]), b = w2s(bd.buf[o + 2], bd.buf[o + 3]);
+                ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+              }
+              ctx.stroke();
+
+              document.getElementById('bd-clip').textContent = bd.clipMs.toFixed(2) + ' мс';
+              document.getElementById('bd-cand').textContent = bd.cand;
+              document.getElementById('bd-vis').textContent = bd.vis;
+              document.getElementById('hud').textContent = `ε = 1e-7 | N = ${bd.n} | ${bd.clipMs.toFixed(2)} мс | FPS: ${st.fps}`;
+            }
+
+            drawWin();
+          }
+          requestAnimationFrame(loop);
+}
+
+cv.addEventListener('mousedown', e => {
+          const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, wp = s2w(sx, sy);
+          st.drag = { active: true, type: 'pan', idx: -1, wx: wp.x, wy: wp.y, sx, sy, win0: { ...st.win } };
+          const cs = [['w-tl', st.win.xmin, st.win.ymax], ['w-tr', st.win.xmax, st.win.ymax], ['w-bl', st.win.xmin, st.win.ymin], ['w-br', st.win.xmax, st.win.ymin]];
+          for (const c of cs) { const p = w2s(c[1], c[2]); if (Math.hypot(sx - p.x, sy - p.y) <= 9) { st.drag.type = c[0]; return; } }
+          if (st.tab === 'seg') {
+            for (let i = 0; i < st.segs.length; i++) {
+              const p1 = w2s(st.segs[i].x1, st.segs[i].y1), p2 = w2s(st.segs[i].x2, st.segs[i].y2);
+              if (Math.hypot(sx - p1.x, sy - p1.y) <= 7) { st.drag.type = 'p1'; st.drag.idx = i; return; }
+              if (Math.hypot(sx - p2.x, sy - p2.y) <= 7) { st.drag.type = 'p2'; st.drag.idx = i; return; }
+            }
+          }
+          if (wp.x >= st.win.xmin && wp.x <= st.win.xmax && wp.y >= st.win.ymin && wp.y <= st.win.ymax) st.drag.type = 'w-move';
+});
+
+window.addEventListener('mousemove', e => {
+          if (!st.drag.active) return;
+          const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, wp = s2w(sx, sy);
+          if (st.drag.type === 'pan') { st.cam.ox += sx - st.drag.sx; st.cam.oy += sy - st.drag.sy; st.drag.sx = sx; st.drag.sy = sy; }
+          else if (st.drag.type === 'w-move') {
+            const dx = wp.x - st.drag.wx, dy = wp.y - st.drag.wy;
+            st.win.xmin = st.drag.win0.xmin + dx; st.win.xmax = st.drag.win0.xmax + dx;
+            st.win.ymin = st.drag.win0.ymin + dy; st.win.ymax = st.drag.win0.ymax + dy;
+            syncWin(); if (st.tab === 'seg') toTxt();
+          } else if (st.drag.type.startsWith('w-')) {
+            const t = st.drag.type;
+            if (t.includes('l')) st.win.xmin = Math.min(wp.x, st.win.xmax - 0.1);
+            if (t.includes('r')) st.win.xmax = Math.max(wp.x, st.win.xmin + 0.1);
+            if (t.includes('b')) st.win.ymin = Math.min(wp.y, st.win.ymax - 0.1);
+            if (t.includes('t')) st.win.ymax = Math.max(wp.y, st.win.ymin + 0.1);
+            syncWin(); if (st.tab === 'seg') toTxt();
+          } else if (st.drag.type === 'p1') { st.segs[st.drag.idx].x1 = wp.x; st.segs[st.drag.idx].y1 = wp.y; toTxt(); }
+          else if (st.drag.type === 'p2') { st.segs[st.drag.idx].x2 = wp.x; st.segs[st.drag.idx].y2 = wp.y; toTxt(); }
+});
+
+window.addEventListener('mouseup', () => { st.drag.active = false; });
+cv.addEventListener('wheel', e => { e.preventDefault(); st.cam.sc = Math.min(Math.max(st.cam.sc * (e.deltaY < 0 ? 1.12 : 0.89), 2), 500); }, { passive: false });
+
+function drawChart(el, lbls, s1, s2, l1, l2) {
+          const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+          el.width = r.width * dpr; el.height = r.height * dpr;
+          const c = el.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const w = r.width, h = r.height, pL = 44, pR = 16, pT = 22, pB = 28;
+          c.clearRect(0, 0, w, h);
+          const mx = Math.max(1, ...s1, ...s2) * 1.15;
+          c.strokeStyle = '#888'; c.beginPath(); c.moveTo(pL, pT); c.lineTo(pL, h - pB); c.lineTo(w - pR, h - pB); c.stroke();
+          c.font = '10px Arial'; c.fillStyle = '#333';
+          for (let i = 0; i <= 4; i++) {
+            const v = (mx * i) / 4, y = h - pB - ((h - pT - pB) * i) / 4;
+            c.fillText(v.toFixed(1), 4, y + 3);
+          }
+          const pw = w - pL - pR, ph = h - pT - pB;
+          lbls.forEach((l, i) => c.fillText(l, pL + (pw * i) / Math.max(1, lbls.length - 1) - 6, h - 10));
+          const plot = (arr, col, label, off) => {
+            c.strokeStyle = col; c.beginPath();
+            arr.forEach((v, i) => { const x = pL + (pw * i) / Math.max(1, lbls.length - 1), y = h - pB - (v / mx) * ph; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+            c.stroke();
+            c.fillStyle = col; c.fillRect(pL + off, 6, 10, 10); c.fillStyle = '#111'; c.fillText(label, pL + off + 14, 15);
+          };
+          plot(s1, '#1a7f37', l1, 0);
+          plot(s2, '#cf222e', l2, 140);
+}
+
+document.getElementById('btn-bench').addEventListener('click', () => {
+          const N = 500000, ds = [2, 4, 6, 7, 8, 9], qT = [], bT = [];
+          for (const d of ds) {
+            genBD(N, d);
+            runBD(-15, -15, 15, 15, true, true); qT.push(bd.clipMs);
+            runBD(-15, -15, 15, 15, false, false); bT.push(bd.clipMs);
+          }
+          drawChart(document.getElementById('ch-depth'), ds.map(String), qT, bT, 'QT+AABB', 'O(N)');
+
+          genBD(N, 7);
+          const ps = ['5%', '15%', '30%', '50%', '80%'], hs = [11, 19, 27, 35, 44], dQ = [], dN = [];
+          for (const x of hs) {
+            runBD(-x, -x, x, x, true, true); dQ.push(bd.clipMs);
+            runBD(-x, -x, x, x, false, true); dN.push(bd.clipMs);
+          }
+          drawChart(document.getElementById('ch-dens'), ps, dQ, dN, 'QT+AABB', 'AABB');
+
+          runBD(-19, -19, 19, 19, false, false); const t0 = bd.clipMs;
+          runBD(-19, -19, 19, 19, false, true); const t1 = bd.clipMs;
+          runBD(-19, -19, 19, 19, true, true); const t2 = bd.clipMs;
+          document.getElementById('bench-tb').innerHTML = `
+            <tr><td>O(N)</td><td>${t0.toFixed(2)}</td><td>~${N * 2}</td><td>1.0x</td></tr>
+            <tr><td>AABB</td><td>${t1.toFixed(2)}</td><td>~${bd.vis * 3}</td><td>${(t0 / Math.max(0.01, t1)).toFixed(1)}x</td></tr>
+            <tr><td>QT + AABB</td><td>${t2.toFixed(2)}</td><td>~${bd.vis * 3}</td><td>${(t0 / Math.max(0.01, t2)).toFixed(1)}x</td></tr>
+          `;
+});
+
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => activateTab(b.dataset.tab)));
+
+document.getElementById('btn-win').addEventListener('click', () => {
+          const x1 = +document.getElementById('w-xmin').value, y1 = +document.getElementById('w-ymin').value;
+          const x2 = +document.getElementById('w-xmax').value, y2 = +document.getElementById('w-ymax').value;
+          st.win = { xmin: Math.min(x1, x2), xmax: Math.max(x1, x2), ymin: Math.min(y1, y2), ymax: Math.max(y1, y2) };
+          syncWin(); if (st.tab === 'seg') toTxt();
+});
+
+document.getElementById('btn-parse').addEventListener('click', () => fromTxt(document.getElementById('txt-in').value));
+document.getElementById('file-in').addEventListener('change', e => {
+          const f = e.target.files[0]; if (!f) return;
+          const r = new FileReader(); r.onload = ev => { document.getElementById('txt-in').value = ev.target.result; fromTxt(ev.target.result); };
+          r.readAsText(f);
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+          if (st.tab === 'rep') activateTab('seg');
+          st.cam = { ox: 0, oy: 0, sc: st.tab === 'bd' ? 6.5 : 42 };
+          st.win = st.tab === 'bd' ? { xmin: -18, ymin: -14, xmax: 18, ymax: 14 } : { xmin: -4, ymin: -3, xmax: 5, ymax: 4 };
+          st.segs = DEFAULT_SEGS.map(s => ({ ...s }));
+          syncWin();
+          toTxt();
+          setPoly('conc');
+});
+
+document.getElementById('btn-corner').addEventListener('click', () => {
+          if (st.tab === 'rep') activateTab('seg');
+          const w = st.win;
+          st.segs = [
+            { x1: w.xmin, y1: w.ymin, x2: w.xmax, y2: w.ymin },
+            { x1: w.xmax, y1: w.ymin, x2: w.xmax, y2: w.ymax },
+            { x1: w.xmin, y1: w.ymax, x2: w.xmin, y2: w.ymax },
+            { x1: w.xmin - 2, y1: w.ymin - 2, x2: w.xmax + 2, y2: w.ymax + 2 }
+          ];
+          toTxt();
+          setPoly('vert');
+          updateCornerChecks();
+});
+
+document.getElementById('p-conc').addEventListener('click', () => setPoly('conc'));
+document.getElementById('p-hole').addEventListener('click', () => setPoly('hole'));
+document.getElementById('p-vert').addEventListener('click', () => setPoly('vert'));
+document.getElementById('p-conv').addEventListener('click', () => setPoly('conv'));
+document.getElementById('btn-gen').addEventListener('click', () => {
+          genBD(+document.getElementById('bd-n').value || 500000, +document.getElementById('bd-d').value || 7);
+          document.getElementById('bd-build').textContent = bd.buildMs.toFixed(1) + ' мс';
+});
+
+resize();
+syncWin();
+toTxt();
+setPoly('conc');
+requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

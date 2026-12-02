@@ -1,0 +1,1980 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ЛР № 4: Базовые растровые алгоритмы</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                            950: '#0b1120',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+            ::-webkit-scrollbar-thumb:hover {
+                background: #94a3b8;
+            }
+
+        canvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Верхняя навигационная панель -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 border-b border-slate-800">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-mono font-bold text-lg shadow-inner border border-indigo-400/30">
+                    ЛР4
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">
+                        Лабораторная работа № 4
+                    </h1>
+                </div>
+            </div>
+
+            <!-- Вкладки разделов -->
+            <nav class="flex flex-wrap items-center gap-1.5 bg-slate-850 p-1 rounded-xl border border-slate-700/70">
+                <button onclick="switchTab('canvas')" id="tab-btn-canvas"
+                        class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-sm">
+                    1. Растровый холст
+                </button>
+                <button onclick="switchTab('benchmark')" id="tab-btn-benchmark"
+                        class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800">
+                    2. Стресс-тест (Benchmark 100k)
+                </button>
+                <button onclick="switchTab('report')" id="tab-btn-report"
+                        class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800">
+                    3. 10 тестовых прогонов
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5">
+        <section id="view-canvas" class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+            <!-- Левая панель управления (3 колонки на XL) -->
+            <div class="xl:col-span-3 space-y-4">
+                <!-- Выбор алгоритма -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Алгоритм растеризации</h2>
+                        <span class="text-[11px] font-mono bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md font-semibold">RasterEngine</span>
+                    </div>
+
+                    <div class="space-y-1.5" id="algo-selector">
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                            <input type="radio" name="algorithm" value="step" class="mt-1 accent-indigo-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">1. Пошаговый алгоритм</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                            <input type="radio" name="algorithm" value="dda" class="mt-1 accent-indigo-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">2. Алгоритм ЦДА (DDA)</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                            <input type="radio" name="algorithm" value="bresenhamLine" checked class="mt-1 accent-indigo-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">3. Брезенхем (отрезок)</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                            <input type="radio" name="algorithm" value="bresenhamCircle" class="mt-1 accent-indigo-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">4. Брезенхем (окружность)</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-emerald-200 cursor-pointer hover:bg-emerald-50/30 transition has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/50">
+                            <input type="radio" name="algorithm" value="wuLine" class="mt-1 accent-emerald-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                                    5. Алгоритм Ву (Сглаживание)
+                                </div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-amber-200 cursor-pointer hover:bg-amber-50/30 transition has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/50">
+                            <input type="radio" name="algorithm" value="castlePiteway" class="mt-1 accent-amber-600">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                                    6. Алгоритм Кастла-Питвея
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Параметры примитива (Координаты) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Координаты (целые)</h2>
+                        <span class="text-xs text-slate-400">Можно двигать на сетке</span>
+                    </div>
+
+                    <!-- Поля для отрезка (P0, P1) -->
+                    <div id="inputs-line" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-indigo-600 block mb-1">Начало P₀ (x₀, y₀)</span>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="number" id="in-x0" value="-8" min="-60" max="60" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500">
+                                    <input type="number" id="in-y0" value="-4" min="-60" max="60" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500">
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-rose-600 block mb-1">Конец P₁ (x₁, y₁)</span>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="number" id="in-x1" value="11" min="-60" max="60" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500">
+                                    <input type="number" id="in-y1" value="5" min="-60" max="60" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Быстрые пресеты 8 октантов -->
+                        <div>
+                            <div class="text-xs font-medium text-slate-500 mb-1.5">Проверка всех 8 октантов и веера:</div>
+                            <div class="grid grid-cols-4 gap-1.5">
+                                <button onclick="setOctantPreset(1)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 1: dx > dy > 0">Окт. 1</button>
+                                <button onclick="setOctantPreset(2)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 2: dy > dx > 0">Окт. 2</button>
+                                <button onclick="setOctantPreset(3)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 3: dy > -dx > 0">Окт. 3</button>
+                                <button onclick="setOctantPreset(4)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 4: -dx > dy > 0">Окт. 4</button>
+                                <button onclick="setOctantPreset(5)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 5: -dx > -dy > 0">Окт. 5</button>
+                                <button onclick="setOctantPreset(6)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 6: -dy > -dx > 0">Окт. 6</button>
+                                <button onclick="setOctantPreset(7)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 7: -dy > dx > 0">Окт. 7</button>
+                                <button onclick="setOctantPreset(8)" class="px-2 py-1.5 text-xs font-mono bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition border border-slate-200" title="Октант 8: dx > -dy > 0">Окт. 8</button>
+                            </div>
+                            <button onclick="toggleFanMode()" id="btn-fan-mode" class="mt-2 w-full py-1.5 px-3 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center justify-center gap-1.5">
+                                <span> Режим «Солнце» (все 8 октантов сразу): ВЫКЛ</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Поля для окружности (Xc, Yc, R) -->
+                    <div id="inputs-circle" class="hidden space-y-3">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-indigo-600 block mb-1">Центр Xc</span>
+                                <input type="number" id="in-xc" value="0" min="-40" max="40" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg">
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-indigo-600 block mb-1">Центр Yc</span>
+                                <input type="number" id="in-yc" value="0" min="-40" max="40" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg">
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-rose-600 block mb-1">Радиус R</span>
+                                <input type="number" id="in-r" value="11" min="1" max="35" class="w-full px-2 py-1 text-sm font-mono bg-white border border-slate-300 rounded-lg">
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            Перетаскивайте центр окружности или точку на радиусе прямо на координатной сетке.
+                        </p>
+                    </div>
+
+                    <!-- Поля для Кастла-Питвея (P0, P1, P2) -->
+                    <div id="inputs-cp" class="hidden space-y-3">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-indigo-600 block mb-1">P₀ (старт)</span>
+                                <div class="flex gap-1">
+                                    <input type="number" id="in-cpx0" value="-12" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                    <input type="number" id="in-cpy0" value="-6" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-amber-600 block mb-1">P₁ (упр.)</span>
+                                <div class="flex gap-1">
+                                    <input type="number" id="in-cpx1" value="0" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                    <input type="number" id="in-cpy1" value="14" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                                <span class="text-xs font-semibold text-rose-600 block mb-1">P₂ (финиш)</span>
+                                <div class="flex gap-1">
+                                    <input type="number" id="in-cpx2" value="13" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                    <input type="number" id="in-cpy2" value="-4" min="-50" max="50" class="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded">
+                                </div>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            Алгоритм Кастла-Питвея строит целочисленную параболическую дугу / кривую Безье 2-го порядка с помощью цепных кодов и дискриминанта без float-операций.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Настройки отображения сетки (GridPainter) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Дискретная сетка</h2>
+                        <span class="text-[11px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">GridPainter</span>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-medium text-slate-600">Масштаб пикселя (зум):</span>
+                                <span id="zoom-label" class="font-mono font-bold text-indigo-600">22 px</span>
+                            </div>
+                            <input type="range" id="zoom-slider" min="10" max="44" value="22" class="w-full accent-indigo-600 cursor-pointer">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                                <input type="checkbox" id="chk-ideal-line" checked class="accent-indigo-600 rounded">
+                                <span>Идеальная линия</span>
+                            </label>
+                            <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                                <input type="checkbox" id="chk-pixel-centers" checked class="accent-indigo-600 rounded">
+                                <span>Центры (x+0.5)</span>
+                            </label>
+                            <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                                <input type="checkbox" id="chk-alpha-values" checked class="accent-indigo-600 rounded">
+                                <span>Значения α (Ву)</span>
+                            </label>
+                            <button onclick="resetViewport()" class="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 font-medium transition">
+                                Центрировать (0,0)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Центральная область: Canvas с дискретной сеткой (9 колонок на XL) -->
+            <div class="xl:col-span-9 flex flex-col gap-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col">
+                    <!-- Верхняя панель статуса холста -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 text-xs">
+                        <div class="flex items-center gap-3">
+                            <span class="inline-flex items-center gap-1.5 font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700">
+                                Курсор: <strong id="cursor-coords" class="text-indigo-600">(0, 0)</strong>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700">
+                                Пикселей: <strong id="pixel-count" class="text-slate-900">0</strong>
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center gap-1.5 font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                                Время VirtualGrid: <strong id="single-exec-time">0.000 мс</strong>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Контейнер Canvas -->
+                    <div id="canvas-wrapper" class="relative w-full h-[440px] sm:h-[520px] rounded-xl overflow-hidden border border-slate-300 bg-white select-none">
+                        <canvas id="raster-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+                        <!-- Подсказка управления в углу -->
+                        <div class="absolute bottom-2.5 left-2.5 bg-white/90 backdrop-blur-sm border border-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-600 shadow-sm pointer-events-none">
+                            🖱️ Перетаскивайте цветные точки • Колесо мыши: масштаб • Правая кнопка / Shift+drag: сдвиг сетки
+                        </div>
+                    </div>
+
+                    <!-- Блок пояснения привязки целочисленных координат к дискретной сетке -->
+                    <div class="mt-3 bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-slate-700 leading-relaxed">
+                        <div class="font-bold text-indigo-950 mb-1 flex items-center gap-1.5">
+                            <span>📐 Привязка целочисленных координат к дискретной сетке (требование ЛР № 4):</span>
+                        </div>
+                        <p>
+                            Каждый целочисленный узел <code class="font-mono bg-white px-1 py-0.5 rounded border border-indigo-200 text-indigo-700">(x, y)</code> соответствует единичному квадратному пикселю
+                            <code class="font-mono bg-white px-1 py-0.5 rounded border border-indigo-200">[x, x + 1] × [y, y + 1]</code> на декартовой плоскости.
+                            Геометрический центр пикселя (обозначен точкой) имеет координаты <code class="font-mono bg-white px-1 py-0.5 rounded border border-indigo-200">(x + 0.5, y + 0.5)</code>.
+                            Ось <strong>X</strong> направлена вправо, ось <strong>Y</strong> — вверх (математическая система координат, инвертированная относительно экранных координат Canvas).
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- РАЗДЕЛ 2: МОДУЛЬ СТРЕСС-ТЕСТИРОВАНИЯ (BENCHMARK ГРУППЫ 10А)           -->
+        <!-- ===================================================================== -->
+        <section id="view-benchmark" class="hidden space-y-5">
+            <!-- Шапка бенчмарка -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-2">
+                            Требование группы 10а • Изоляция от UI • VirtualGrid (512×512)
+                        </div>
+                        <h2 class="text-xl font-bold text-slate-900">Стресс-тестирование производительности растровых алгоритмов</h2>
+                        <p class="text-sm text-slate-600 mt-1 max-w-3xl">
+                            Генерируется «солнце»/«веер» из <strong>100 000 случайных отрезков</strong> во всех 8 октантах и <strong>50 000 окружностей</strong> разного радиуса.
+                            Замеряется чистое процессорное время заполнения виртуального растра <code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">VirtualGrid</code> без отрисовки Canvas с помощью высокоточного таймера <code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">performance.now()</code>.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button onclick="runFullBenchmarkSuite()" id="btn-run-bench"
+                                class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition flex items-center gap-2 cursor-pointer">
+                            <span>▶ Запустить полный бенчмарк (100k + 50k)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Индикатор прогресса -->
+                <div id="bench-progress-wrapper" class="hidden mt-4 pt-4 border-t border-slate-100">
+                    <div class="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
+                        <span id="bench-status-text">Выполняется прогрев JIT и генерация тестового набора...</span>
+                        <span id="bench-percent" class="font-mono font-bold text-indigo-600">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="bench-progress-bar" class="h-full bg-indigo-600 transition-all duration-150" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Карточки ключевых результатов (100 000 отрезков и 50 000 окружностей) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Пошаговый (100 000 отр.)</div>
+                    <div id="res-step-100k" class="text-2xl font-mono font-bold text-rose-600 mt-1">— мс</div>
+                    <div id="res-step-rate" class="text-xs text-slate-400 mt-1">Ожидает запуска</div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Алгоритм ЦДА (100 000 отр.)</div>
+                    <div id="res-dda-100k" class="text-2xl font-mono font-bold text-amber-600 mt-1">— мс</div>
+                    <div id="res-dda-rate" class="text-xs text-slate-400 mt-1">Ожидает запуска</div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-200 p-4 bg-emerald-50/20">
+                    <div class="text-xs font-semibold text-emerald-700 uppercase">Брезенхем (100 000 отр.)</div>
+                    <div id="res-bres-100k" class="text-2xl font-mono font-bold text-emerald-600 mt-1">— мс</div>
+                    <div id="res-bres-rate" class="text-xs text-emerald-700/80 mt-1">Эталон целочисленности</div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Алгоритм Ву (100 000 отр.)</div>
+                    <div id="res-wu-100k" class="text-2xl font-mono font-bold text-indigo-600 mt-1">— мс</div>
+                    <div id="res-wu-rate" class="text-xs text-slate-400 mt-1">Сглаживание (2 пикс/шаг)</div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Окружности (50 000 шт.)</div>
+                    <div id="res-circle-50k" class="text-2xl font-mono font-bold text-purple-600 mt-1">— мс</div>
+                    <div id="res-circle-rate" class="text-xs text-slate-400 mt-1">Брезенхем (8 октантов)</div>
+                </div>
+            </div>
+
+            <!-- Графики производительности (2 интерактивных Canvas-графика) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- График 1: Время от количества примитивов -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800">График 1. Зависимость времени от количества отрезков</h3>
+                            <p class="text-xs text-slate-500">N = 10 000, 25 000, 50 000, 75 000, 100 000 отрезков (L ≈ 150 px)</p>
+                        </div>
+                    </div>
+                    <div class="w-full h-[300px] border border-slate-100 rounded-xl bg-slate-50/50 p-2">
+                        <canvas id="chart-count" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+                <!-- График 2: Время от длины отрезка -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800">График 2. Зависимость времени от длины отрезка</h3>
+                            <p class="text-xs text-slate-500">Фиксировано 50 000 отрезков; длина L = 10, 50, 100, 200, 350 px</p>
+                        </div>
+                    </div>
+                    <div class="w-full h-[300px] border border-slate-100 rounded-xl bg-slate-50/50 p-2">
+                        <canvas id="chart-length" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Сводная таблица бенчмарка -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <h3 class="text-sm font-bold text-slate-800 mb-3">Сводная протокольная таблица замеров (для включения в отчет)</h3>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                            <tr>
+                                <th class="p-3">Алгоритм</th>
+                                <th class="p-3">Тип примитивов</th>
+                                <th class="p-3">Количество</th>
+                                <th class="p-3">Затраченное время (мс)</th>
+                                <th class="p-3">Закрашено пикселей</th>
+                                <th class="p-3">Производительность (млн пикс/с)</th>
+                                <th class="p-3">Относительно Брезенхема</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bench-summary-body" class="divide-y divide-slate-100 font-mono">
+                            <tr>
+                                <td colspan="7" class="p-6 text-center text-slate-400 font-sans">
+                                    Нажмите «Запустить полный бенчмарк (100k + 50k)» для получения точных замеров на вашем процессоре.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <section id="view-report" class="hidden space-y-6">
+
+            <!-- Блок 1: 10 тестовых прогонов для алгоритмов растеризации отрезков -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Таблица тестовых прогонов (10 тестов для растеризации отрезков)</h2>
+                        <p class="text-xs text-slate-600 mt-0.5">
+                            Охватывает все 8 октантов, а также горизонтальный, вертикальный и диагональный вырожденные случаи. Нажмите «На холст» для визуализации любого теста.
+                        </p>
+                    </div>
+                    <button onclick="verifyAllTenTests()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
+                        ✓ Проверить все 10 тестов программно
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                            <tr>
+                                <th class="p-2.5">№</th>
+                                <th class="p-2.5">Октант / Случай</th>
+                                <th class="p-2.5">Начало P₀</th>
+                                <th class="p-2.5">Конец P₁</th>
+                                <th class="p-2.5">Δx, Δy</th>
+                                <th class="p-2.5">Ожидаемая траектория пикселей (Брезенхем)</th>
+                                <th class="p-2.5">Статус</th>
+                                <th class="p-2.5 text-right">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ten-tests-body" class="divide-y divide-slate-100 font-mono">
+                            <!-- Заполняется из JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+    <script>
+        class VirtualGrid {
+            /**
+             * @param {number} width - Ширина виртуального растра в пикселях
+             * @param {number} height - Высота виртуального растра в пикселях
+             * @param {boolean} centered - Центрировать ли (0,0) в середине матрицы
+             */
+            constructor(width, height, centered = true) {
+                this.width = width;
+                this.height = height;
+                this.offsetX = centered ? Math.floor(width / 2) : 0;
+                this.offsetY = centered ? Math.floor(height / 2) : 0;
+
+                // Одномерный плоский буфер интенсивности [0.0 .. 1.0] для максимальной скорости и кэш-локальности
+                this.buffer = new Float64Array(width * height);
+                // Флаг занятости (для быстрого подсчета без повторов)
+                this.flags = new Uint8Array(width * height);
+
+                // Режим записи отладочных шагов (выключается в стресс-тестах!)
+                this.recordDebug = false;
+                this.debugSteps = [];
+                this.paintedCount = 0;
+            }
+
+            /**
+             * Полная очистка виртуального растра
+             */
+            clear() {
+                this.buffer.fill(0);
+                this.flags.fill(0);
+                this.debugSteps.length = 0;
+                this.paintedCount = 0;
+            }
+
+            /**
+             * @param {number} x 
+             * @param {number} y 
+             * @param {number} intensity 
+             * @param {object|null} debugInfo
+             */
+            setPixel(x, y, intensity = 1.0, debugInfo = null) {
+                const gx = (x | 0) + this.offsetX;
+                const gy = (y | 0) + this.offsetY;
+
+                if (gx >= 0 && gx < this.width && gy >= 0 && gy < this.height) {
+                    const idx = gy * this.width + gx;
+                    if (intensity > this.buffer[idx]) {
+                        this.buffer[idx] = intensity > 1 ? 1 : (intensity < 0 ? 0 : intensity);
+                    }
+                    if (this.flags[idx] === 0 && intensity > 0) {
+                        this.flags[idx] = 1;
+                        this.paintedCount++;
+                    }
+                }
+
+                if (this.recordDebug && debugInfo !== null) {
+                    this.debugSteps.push(debugInfo);
+                }
+            }
+
+            /**
+             * Получение интенсивности пикселя по декартовым координатам (x, y)
+             */
+            getPixel(x, y) {
+                const gx = (x | 0) + this.offsetX;
+                const gy = (y | 0) + this.offsetY;
+                if (gx < 0 || gx >= this.width || gy < 0 || gy >= this.height) return 0;
+                return this.buffer[gy * this.width + gx];
+            }
+        }
+
+        class RasterEngine {
+
+            static stepByStepLine(x0, y0, x1, y1, target) {
+                const dx = x1 - x0;
+                const dy = y1 - y0;
+
+                if (dx === 0 && dy === 0) {
+                    target.setPixel(x0, y0, 1.0, { step: 0, x: x0, y: y0, exact: `${y0.toFixed(2)}`, formula: 'Вырожденная точка' });
+                    return;
+                }
+
+                if (Math.abs(dx) >= Math.abs(dy)) {
+                    const k = dy / dx;
+                    const b = y0 - k * x0;
+                    const stepX = dx > 0 ? 1 : -1;
+                    const steps = Math.abs(dx);
+
+                    for (let i = 0; i <= steps; i++) {
+                        const x = x0 + i * stepX;
+                        const exactY = k * x + b;
+                        const y = Math.round(exactY);
+                        target.setPixel(x, y, 1.0, target.recordDebug ? {
+                            step: i,
+                            x: x,
+                            y: y,
+                            exact: `y=${exactY.toFixed(2)}`,
+                            formula: `k=${k.toFixed(2)}`
+                        } : null);
+                    }
+                } else {
+                    const m = dx / dy;
+                    const c = x0 - m * y0;
+                    const stepY = dy > 0 ? 1 : -1;
+                    const steps = Math.abs(dy);
+
+                    for (let i = 0; i <= steps; i++) {
+                        const y = y0 + i * stepY;
+                        const exactX = m * y + c;
+                        const x = Math.round(exactX);
+                        target.setPixel(x, y, 1.0, target.recordDebug ? {
+                            step: i,
+                            x: x,
+                            y: y,
+                            exact: `x=${exactX.toFixed(2)}`,
+                            formula: `1/k=${m.toFixed(2)}`
+                        } : null);
+                    }
+                }
+            }
+            static ddaLine(x0, y0, x1, y1, target) {
+                const dx = x1 - x0;
+                const dy = y1 - y0;
+                const steps = Math.max(Math.abs(dx), Math.abs(dy));
+
+                if (steps === 0) {
+                    target.setPixel(x0, y0, 1.0, target.recordDebug ? {
+                        step: 0, x: x0, y: y0, floatX: x0.toFixed(2), floatY: y0.toFixed(2)
+                    } : null);
+                    return;
+                }
+
+                const xInc = dx / steps;
+                const yInc = dy / steps;
+
+                let x = x0;
+                let y = y0;
+
+                for (let i = 0; i <= steps; i++) {
+                    const rx = Math.round(x);
+                    const ry = Math.round(y);
+                    target.setPixel(rx, ry, 1.0, target.recordDebug ? {
+                        step: i,
+                        x: rx,
+                        y: ry,
+                        floatX: x.toFixed(2),
+                        floatY: y.toFixed(2)
+                    } : null);
+                    x += xInc;
+                    y += yInc;
+                }
+            }
+
+            static bresenhamLine(x0, y0, x1, y1, target) {
+                let x = x0 | 0;
+                let y = y0 | 0;
+                const tx = x1 | 0;
+                const ty = y1 | 0;
+
+                const dx = Math.abs(tx - x);
+                const dy = Math.abs(ty - y);
+                const sx = x < tx ? 1 : -1;
+                const sy = y < ty ? 1 : -1;
+                let err = dx - dy;
+                let step = 0;
+
+                while (true) {
+                    const currentErr = err;
+                    const e2 = err << 1; // 2 * err (целочисленный сдвиг)
+
+                    target.setPixel(x, y, 1.0, target.recordDebug ? {
+                        step: step++,
+                        x: x,
+                        y: y,
+                        err: currentErr,
+                        e2: e2
+                    } : null);
+
+                    if (x === tx && y === ty) break;
+
+                    if (e2 > -dy) {
+                        err -= dy;
+                        x += sx;
+                    }
+                    if (e2 < dx) {
+                        err += dx;
+                        y += sy;
+                    }
+                }
+            }
+            static bresenhamCircle(xc, yc, r, target) {
+                let x = 0;
+                let y = Math.abs(r | 0);
+                let d = 3 - 2 * y;
+                let step = 0;
+
+                const plotOctants = (cx, cy, px, py, decision, st) => {
+                    target.setPixel(cx + px, cy + py, 1.0, target.recordDebug ? {
+                        step: st,
+                        x: px,
+                        y: py,
+                        d: decision,
+                        symCount: 8
+                    } : null);
+                    target.setPixel(cx - px, cy + py, 1.0, null);
+                    target.setPixel(cx + px, cy - py, 1.0, null);
+                    target.setPixel(cx - px, cy - py, 1.0, null);
+                    target.setPixel(cx + py, cy + px, 1.0, null);
+                    target.setPixel(cx - py, cy + px, 1.0, null);
+                    target.setPixel(cx + py, cy - px, 1.0, null);
+                    target.setPixel(cx - py, cy - px, 1.0, null);
+                };
+
+                plotOctants(xc, yc, x, y, d, step++);
+
+                while (y >= x) {
+                    x++;
+                    if (d > 0) {
+                        y--;
+                        d = d + 4 * (x - y) + 10;
+                    } else {
+                        d = d + 4 * x + 6;
+                    }
+                    if (y >= x) {
+                        plotOctants(xc, yc, x, y, d, step++);
+                    }
+                }
+            }
+
+            static wuLine(x0, y0, x1, y1, target) {
+                const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+
+                let ax0 = x0, ay0 = y0, ax1 = x1, ay1 = y1;
+                if (steep) {
+                    [ax0, ay0] = [ay0, ax0];
+                    [ax1, ay1] = [ay1, ax1];
+                }
+                if (ax0 > ax1) {
+                    [ax0, ax1] = [ax1, ax0];
+                    [ay0, ay1] = [ay1, ay0];
+                }
+
+                const dx = ax1 - ax0;
+                const dy = ay1 - ay0;
+                const gradient = dx === 0 ? 1.0 : dy / dx;
+
+                const plot = (px, py, alpha, debugObj = null) => {
+                    if (steep) {
+                        target.setPixel(py, px, alpha, debugObj);
+                    } else {
+                        target.setPixel(px, py, alpha, debugObj);
+                    }
+                };
+
+                const xpxl1 = Math.round(ax0);
+                const yend1 = ay0 + gradient * (xpxl1 - ax0);
+                const ypxl1 = Math.floor(yend1);
+                const fpart1 = yend1 - ypxl1;
+                const rfpart1 = 1 - fpart1;
+
+                plot(xpxl1, ypxl1, rfpart1, target.recordDebug ? {
+                    step: 0,
+                    main: xpxl1,
+                    sub: `${ypxl1} / ${ypxl1 + 1}`,
+                    frac: fpart1.toFixed(2),
+                    alpha: `${rfpart1.toFixed(2)} / ${fpart1.toFixed(2)}`
+                } : null);
+                plot(xpxl1, ypxl1 + 1, fpart1, null);
+
+                let intery = yend1 + gradient;
+
+                const xpxl2 = Math.round(ax1);
+                let stepIdx = 1;
+                for (let x = xpxl1 + 1; x < xpxl2; x++) {
+                    const ipart = Math.floor(intery);
+                    const fpart = intery - ipart;
+                    const rfpart = 1 - fpart;
+
+                    plot(x, ipart, rfpart, target.recordDebug ? {
+                        step: stepIdx++,
+                        main: x,
+                        sub: `${ipart} / ${ipart + 1}`,
+                        frac: fpart.toFixed(2),
+                        alpha: `${rfpart.toFixed(2)} / ${fpart.toFixed(2)}`
+                    } : null);
+                    plot(x, ipart + 1, fpart, null);
+
+                    intery += gradient;
+                }
+
+                if (xpxl2 > xpxl1) {
+                    const yend2 = ay1 + gradient * (xpxl2 - ax1);
+                    const ypxl2 = Math.floor(yend2);
+                    const fpart2 = yend2 - ypxl2;
+                    const rfpart2 = 1 - fpart2;
+
+                    plot(xpxl2, ypxl2, rfpart2, target.recordDebug ? {
+                        step: stepIdx,
+                        main: xpxl2,
+                        sub: `${ypxl2} / ${ypxl2 + 1}`,
+                        frac: fpart2.toFixed(2),
+                        alpha: `${rfpart2.toFixed(2)} / ${fpart2.toFixed(2)}`
+                    } : null);
+                    plot(xpxl2, ypxl2 + 1, fpart2, null);
+                }
+            }
+
+            static castlePitewayCurve(x0, y0, x1, y1, x2, y2, target) {
+                let stepCounter = 0;
+                const SHIFT = 4;
+                const ax0 = (x0 | 0) << SHIFT;
+                const ay0 = (y0 | 0) << SHIFT;
+                const ax1 = (x1 | 0) << SHIFT;
+                const ay1 = (y1 | 0) << SHIFT;
+                const ax2 = (x2 | 0) << SHIFT;
+                const ay2 = (y2 | 0) << SHIFT;
+
+                let lastPx = x0 | 0;
+                let lastPy = y0 | 0;
+
+                target.setPixel(lastPx, lastPy, 1.0, target.recordDebug ? {
+                    step: stepCounter++,
+                    x: lastPx,
+                    y: lastPy,
+                    code: 'START',
+                    span: 0
+                } : null);
+
+                const subdivide = (p0x, p0y, p1x, p1y, p2x, p2y, depth) => {
+                    // Оценка размаха контрольного треугольника в пикселях
+                    const spanX = Math.max(Math.abs(p1x - p0x), Math.abs(p2x - p1x), Math.abs(p2x - p0x)) >> SHIFT;
+                    const spanY = Math.max(Math.abs(p1y - p0y), Math.abs(p2y - p1y), Math.abs(p2y - p0y)) >> SHIFT;
+
+                    if ((spanX <= 1 && spanY <= 1) || depth >= 12) {
+                        const nx = (p2x + (1 << (SHIFT - 1))) >> SHIFT;
+                        const ny = (p2y + (1 << (SHIFT - 1))) >> SHIFT;
+
+                        if (nx !== lastPx || ny !== lastPy) {
+                            // Определяем цепной код Фримена (направление 8-связного шага)
+                            const dx = nx - lastPx;
+                            const dy = ny - lastPy;
+                            const chainCode = `(${dx >= 0 ? '+' : ''}${dx}, ${dy >= 0 ? '+' : ''}${dy})`;
+                            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+                                RasterEngine.bresenhamLine(lastPx, lastPy, nx, ny, target);
+                            } else {
+                                target.setPixel(nx, ny, 1.0, target.recordDebug ? {
+                                    step: stepCounter++,
+                                    x: nx,
+                                    y: ny,
+                                    code: chainCode,
+                                    span: Math.max(spanX, spanY)
+                                } : null);
+                            }
+                            lastPx = nx;
+                            lastPy = ny;
+                        }
+                        return;
+                    }
+
+                    // Чисто целочисленные средние точки (де Кастельжо / Кастл-Питвей)
+                    const m01x = (p0x + p1x) >> 1;
+                    const m01y = (p0y + p1y) >> 1;
+                    const m12x = (p1x + p2x) >> 1;
+                    const m12y = (p1y + p2y) >> 1;
+                    const m012x = (m01x + m12x) >> 1;
+                    const m012y = (m01y + m12y) >> 1;
+
+                    subdivide(p0x, p0y, m01x, m01y, m012x, m012y, depth + 1);
+                    subdivide(m012x, m012y, m12x, m12y, p2x, p2y, depth + 1);
+                };
+
+                subdivide(ax0, ay0, ax1, ay1, ax2, ay2, 0);
+            }
+        }
+
+        class GridPainter {
+            constructor(canvas, virtualGrid) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.grid = virtualGrid;
+
+                // Параметры камеры/вьюпорта
+                this.cellSize = 22; // размер одного логического пикселя в экранных пикселях
+                this.panX = 0;      // смещение начала координат (0,0) от центра canvas
+                this.panY = 0;
+
+                // Флаги отображения вспомогательных слоев
+                this.showIdealGeometry = true;
+                this.showPixelCenters = true;
+                this.showAlphaValues = true;
+            }
+
+            /**
+             * Перевод декартовых координат (gx, gy) в экранные координаты Canvas (px, py)
+             * Напоминание: пиксель (gx, gy) занимает [gx, gx+1] × [gy, gy+1]
+             */
+            gridToScreen(gx, gy) {
+                const rect = this.canvas.getBoundingClientRect();
+                const centerX = rect.width / 2 + this.panX;
+                const centerY = rect.height / 2 + this.panY;
+                return {
+                    x: centerX + gx * this.cellSize,
+                    y: centerY - (gy + 1) * this.cellSize // верхний левый угол квадрата [gx, gx+1]x[gy, gy+1]
+                };
+            }
+
+            /**
+             * Перевод экранных координат Canvas в целочисленные декартовы координаты пикселя
+             */
+            screenToGrid(sx, sy) {
+                const rect = this.canvas.getBoundingClientRect();
+                const centerX = rect.width / 2 + this.panX;
+                const centerY = rect.height / 2 + this.panY;
+                const gx = Math.floor((sx - centerX) / this.cellSize);
+                const gy = Math.floor((centerY - sy) / this.cellSize);
+                return { x: gx, y: gy };
+            }
+
+            /**
+             * Основной метод рендеринга кадра на основе данных из VirtualGrid
+             */
+            render(state) {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = this.canvas.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+
+                if (this.canvas.width !== Math.round(rect.width * dpr) || this.canvas.height !== Math.round(rect.height * dpr)) {
+                    this.canvas.width = Math.round(rect.width * dpr);
+                    this.canvas.height = Math.round(rect.height * dpr);
+                }
+
+                const ctx = this.ctx;
+                ctx.save();
+                ctx.scale(dpr, dpr);
+
+                const W = rect.width;
+                const H = rect.height;
+                const cs = this.cellSize;
+                const originX = W / 2 + this.panX;
+                const originY = H / 2 + this.panY;
+
+                // 1. Фон
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, W, H);
+
+                // Определяем видимый диапазон целочисленных координат
+                const minGx = Math.floor(-originX / cs) - 1;
+                const maxGx = Math.ceil((W - originX) / cs) + 1;
+                const minGy = Math.floor((originY - H) / cs) - 1;
+                const maxGy = Math.ceil(originY / cs) + 1;
+
+                // 2. Отрисовка закрашенных пикселей из VirtualGrid
+                for (let gy = minGy; gy <= maxGy; gy++) {
+                    for (let gx = minGx; gx <= maxGx; gx++) {
+                        const intensity = this.grid.getPixel(gx, gy);
+                        if (intensity > 0) {
+                            const sx = originX + gx * cs;
+                            const sy = originY - (gy + 1) * cs;
+
+                            // Цвет пикселя зависит от алгоритма
+                            let r = 79, g = 70, b = 229; // Indigo-600 по умолчанию
+                            if (state.algorithm === 'wuLine') {
+                                r = 5; g = 150; b = 105; // Emerald-600
+                            } else if (state.algorithm === 'castlePiteway') {
+                                r = 217; g = 119; b = 6; // Amber-600
+                            }
+
+                            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${intensity.toFixed(3)})`;
+                            ctx.fillRect(sx, sy, cs, cs);
+
+                            // Если включено отображение значений Alpha и масштаб позволяет
+                            if (this.showAlphaValues && state.algorithm === 'wuLine' && cs >= 24 && intensity < 0.99) {
+                                ctx.fillStyle = intensity > 0.55 ? '#ffffff' : '#065f46';
+                                ctx.font = `600 ${Math.max(8, Math.floor(cs * 0.28))}px "JetBrains Mono", monospace`;
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillText(intensity.toFixed(2), sx + cs / 2, sy + cs / 2);
+                            }
+                        }
+                    }
+                }
+
+                // 3. Линии дискретной сетки
+                ctx.strokeStyle = cs >= 14 ? '#e2e8f0' : '#f1f5f9';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let gx = minGx; gx <= maxGx; gx++) {
+                    const sx = Math.round(originX + gx * cs) + 0.5;
+                    ctx.moveTo(sx, 0);
+                    ctx.lineTo(sx, H);
+                }
+                for (let gy = minGy; gy <= maxGy; gy++) {
+                    const sy = Math.round(originY - gy * cs) + 0.5;
+                    ctx.moveTo(0, sy);
+                    ctx.lineTo(W, sy);
+                }
+                ctx.stroke();
+
+                // 4. Центры дискретных пикселей (x + 0.5, y + 0.5)
+                if (this.showPixelCenters && cs >= 16) {
+                    ctx.fillStyle = 'rgba(100, 116, 139, 0.35)';
+                    for (let gy = minGy; gy <= maxGy; gy++) {
+                        for (let gx = minGx; gx <= maxGx; gx++) {
+                            const cx = originX + (gx + 0.5) * cs;
+                            const cy = originY - (gy + 0.5) * cs;
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, 1.3, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+
+                // 5. Главные оси координат X и Y + числовые подписи
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                // Ось X (y = 0)
+                ctx.moveTo(0, originY);
+                ctx.lineTo(W, originY);
+                // Ось Y (x = 0)
+                ctx.moveTo(originX, 0);
+                ctx.lineTo(originX, H);
+                ctx.stroke();
+
+                // Стрелки на осях
+                ctx.fillStyle = '#0f172a';
+                // Стрелка X
+                ctx.beginPath();
+                ctx.moveTo(W - 4, originY);
+                ctx.lineTo(W - 14, originY - 5);
+                ctx.lineTo(W - 14, originY + 5);
+                ctx.closePath();
+                ctx.fill();
+                // Стрелка Y
+                ctx.beginPath();
+                ctx.moveTo(originX, 4);
+                ctx.lineTo(originX - 5, 14);
+                ctx.lineTo(originX + 5, 14);
+                ctx.closePath();
+                ctx.fill();
+
+                // Подписи осей X и Y
+                ctx.font = 'bold 12px "Inter", sans-serif';
+                ctx.fillStyle = '#0f172a';
+                ctx.textAlign = 'left';
+                ctx.fillText('X', W - 18, originY - 10);
+                ctx.fillText('Y', originX + 10, 16);
+
+                // Числовые деления вдоль осей
+                const labelStep = cs < 14 ? 5 : (cs < 20 ? 2 : 1);
+                ctx.font = '500 10px "JetBrains Mono", monospace';
+                ctx.fillStyle = '#475569';
+
+                // Подписи по X (центрированы под ячейкой [gx, gx+1])
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                for (let gx = minGx; gx <= maxGx; gx++) {
+                    if (gx === 0 || gx % labelStep !== 0) continue;
+                    const cx = originX + (gx + 0.5) * cs;
+                    if (cx > 15 && cx < W - 20) {
+                        ctx.fillText(String(gx), cx, Math.min(Math.max(originY + 4, 4), H - 16));
+                    }
+                }
+
+                // Подписи по Y (центрированы слева от ячейки [gy, gy+1])
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                for (let gy = minGy; gy <= maxGy; gy++) {
+                    if (gy === 0 || gy % labelStep !== 0) continue;
+                    const cy = originY - (gy + 0.5) * cs;
+                    if (cy > 18 && cy < H - 15) {
+                        ctx.fillText(String(gy), Math.min(Math.max(originX - 5, 22), W - 6), cy);
+                    }
+                }
+
+                // Подпись начала координат (0,0)
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'top';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText('0', originX - 4, originY + 4);
+
+                // 6. Идеальная непрерывная геометрия (для наглядного сравнения с дискретным растром)
+                if (this.showIdealGeometry && !state.fanMode) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(225, 29, 72, 0.75)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 4]);
+
+                    if (state.algorithm === 'bresenhamCircle') {
+                        const cx = originX + (state.xc + 0.5) * cs;
+                        const cy = originY - (state.yc + 0.5) * cs;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, state.r * cs, 0, Math.PI * 2);
+                        ctx.stroke();
+                    } else if (state.algorithm === 'castlePiteway') {
+                        const p0x = originX + (state.cpx0 + 0.5) * cs;
+                        const p0y = originY - (state.cpy0 + 0.5) * cs;
+                        const p1x = originX + (state.cpx1 + 0.5) * cs;
+                        const p1y = originY - (state.cpy1 + 0.5) * cs;
+                        const p2x = originX + (state.cpx2 + 0.5) * cs;
+                        const p2y = originY - (state.cpy2 + 0.5) * cs;
+
+                        // Контрольный многоугольник P0-P1-P2
+                        ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.moveTo(p0x, p0y);
+                        ctx.lineTo(p1x, p1y);
+                        ctx.lineTo(p2x, p2y);
+                        ctx.stroke();
+
+                        // Идеальная квадратичная кривая Безье
+                        ctx.strokeStyle = 'rgba(225, 29, 72, 0.8)';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(p0x, p0y);
+                        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+                        ctx.stroke();
+                    } else {
+                        const sx0 = originX + (state.x0 + 0.5) * cs;
+                        const sy0 = originY - (state.y0 + 0.5) * cs;
+                        const sx1 = originX + (state.x1 + 0.5) * cs;
+                        const sy1 = originY - (state.y1 + 0.5) * cs;
+                        ctx.beginPath();
+                        ctx.moveTo(sx0, sy0);
+                        ctx.lineTo(sx1, sy1);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                }
+
+                // 7. Интерактивные перетаскиваемые контрольные точки (Handles)
+                const drawHandle = (gx, gy, label, color) => {
+                    const cx = originX + (gx + 0.5) * cs;
+                    const cy = originY - (gy + 0.5) * cs;
+
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, Math.max(6, cs * 0.28), 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.stroke();
+
+                    // Бейдж с координатами точки
+                    ctx.font = 'bold 11px "JetBrains Mono", monospace';
+                    const text = `${label}(${gx},${gy})`;
+                    const tw = ctx.measureText(text).width;
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                    ctx.beginPath();
+                    ctx.roundRect(cx + 8, cy - 18, tw + 8, 17, 4);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(text, cx + 12, cy - 9.5);
+                };
+
+                if (!state.fanMode) {
+                    if (state.algorithm === 'bresenhamCircle') {
+                        drawHandle(state.xc, state.yc, 'C', '#4f46e5');
+                        drawHandle(state.xc + state.r, state.yc, 'R', '#e11d48');
+                    } else if (state.algorithm === 'castlePiteway') {
+                        drawHandle(state.cpx0, state.cpy0, 'P₀', '#4f46e5');
+                        drawHandle(state.cpx1, state.cpy1, 'P₁', '#d97706');
+                        drawHandle(state.cpx2, state.cpy2, 'P₂', '#e11d48');
+                    } else {
+                        drawHandle(state.x0, state.y0, 'P₀', '#4f46e5');
+                        drawHandle(state.x1, state.y1, 'P₁', '#e11d48');
+                    }
+                } else {
+                    drawHandle(0, 0, 'Центр веера', '#4f46e5');
+                }
+
+                ctx.restore();
+            }
+        }
+
+        const appState = {
+            algorithm: 'bresenhamLine',
+            x0: -8, y0: -4,
+            x1: 11, y1: 5,
+            xc: 0, yc: 0, r: 11,
+            cpx0: -12, cpy0: -6,
+            cpx1: 0, cpy1: 14,
+            cpx2: 13, cpy2: -4,
+            fanMode: false,
+            draggingHandle: null,
+            isPanning: false,
+            panStart: { x: 0, y: 0 }
+        };
+
+        // Создаем основной виртуальный растр 200x200 для интерактивного редактора
+        const interactiveGrid = new VirtualGrid(200, 200, true);
+        const canvasEl = document.getElementById('raster-canvas');
+        const painter = new GridPainter(canvasEl, interactiveGrid);
+
+        function updateScene() {
+            interactiveGrid.clear();
+            interactiveGrid.recordDebug = false;
+
+            const t0 = performance.now();
+
+            if (appState.fanMode && ['step', 'dda', 'bresenhamLine', 'wuLine'].includes(appState.algorithm)) {
+                // Режим «Солнце» во всех 8 октантах (16 лучей через каждые 22.5°)
+                const rays = [
+                    [14, 0], [13, 5], [10, 10], [5, 13],
+                    [0, 14], [-5, 13], [-10, 10], [-13, 5],
+                    [-14, 0], [-13, -5], [-10, -10], [-5, -13],
+                    [0, -14], [5, -13], [10, -10], [13, -5]
+                ];
+                for (const [rx, ry] of rays) {
+                    runLineAlgorithm(appState.algorithm, 0, 0, rx, ry, interactiveGrid);
+                }
+            } else {
+                switch (appState.algorithm) {
+                    case 'step':
+                        RasterEngine.stepByStepLine(appState.x0, appState.y0, appState.x1, appState.y1, interactiveGrid);
+                        break;
+                    case 'dda':
+                        RasterEngine.ddaLine(appState.x0, appState.y0, appState.x1, appState.y1, interactiveGrid);
+                        break;
+                    case 'bresenhamLine':
+                        RasterEngine.bresenhamLine(appState.x0, appState.y0, appState.x1, appState.y1, interactiveGrid);
+                        break;
+                    case 'bresenhamCircle':
+                        RasterEngine.bresenhamCircle(appState.xc, appState.yc, appState.r, interactiveGrid);
+                        break;
+                    case 'wuLine':
+                        RasterEngine.wuLine(appState.x0, appState.y0, appState.x1, appState.y1, interactiveGrid);
+                        break;
+                    case 'castlePiteway':
+                        RasterEngine.castlePitewayCurve(
+                            appState.cpx0, appState.cpy0,
+                            appState.cpx1, appState.cpy1,
+                            appState.cpx2, appState.cpy2,
+                            interactiveGrid
+                        );
+                        break;
+                }
+            }
+
+            const t1 = performance.now();
+            document.getElementById('single-exec-time').textContent = `${(t1 - t0).toFixed(3)} мс`;
+            document.getElementById('pixel-count').textContent = interactiveGrid.paintedCount;
+
+            painter.render(appState);
+        }
+
+        function runLineAlgorithm(algo, x0, y0, x1, y1, grid) {
+            if (algo === 'step') RasterEngine.stepByStepLine(x0, y0, x1, y1, grid);
+            else if (algo === 'dda') RasterEngine.ddaLine(x0, y0, x1, y1, grid);
+            else if (algo === 'bresenhamLine') RasterEngine.bresenhamLine(x0, y0, x1, y1, grid);
+            else if (algo === 'wuLine') RasterEngine.wuLine(x0, y0, x1, y1, grid);
+        }
+
+        function switchTab(tabName) {
+            ['canvas', 'benchmark', 'report'].forEach(name => {
+                document.getElementById(`view-${name}`).classList.toggle('hidden', name !== tabName);
+                const btn = document.getElementById(`tab-btn-${name}`);
+                if (name === tabName) {
+                    btn.className = 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-sm';
+                } else {
+                    btn.className = 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800';
+                }
+            });
+
+            if (tabName === 'canvas') {
+                setTimeout(() => painter.render(appState), 20);
+            } else if (tabName === 'benchmark') {
+                setTimeout(() => renderBenchmarkCharts(), 20);
+            }
+        }
+
+        function setOctantPreset(octant) {
+            appState.fanMode = false;
+            updateFanButtonUI();
+            const presets = {
+                1: [0, 0, 12, 5],
+                2: [0, 0, 5, 12],
+                3: [0, 0, -5, 12],
+                4: [0, 0, -12, 5],
+                5: [0, 0, -12, -5],
+                6: [0, 0, -5, -12],
+                7: [0, 0, 5, -12],
+                8: [0, 0, 12, -5]
+            };
+            const [x0, y0, x1, y1] = presets[octant];
+            appState.x0 = x0; appState.y0 = y0;
+            appState.x1 = x1; appState.y1 = y1;
+            syncInputsFromState();
+            updateScene();
+            showToast(`Загружен Октант ${octant}: (${x0},${y0}) → (${x1},${y1})`);
+        }
+
+        function toggleFanMode() {
+            appState.fanMode = !appState.fanMode;
+            updateFanButtonUI();
+            updateScene();
+        }
+
+        function updateFanButtonUI() {
+            const btn = document.getElementById('btn-fan-mode');
+            if (appState.fanMode) {
+                btn.className = 'mt-2 w-full py-1.5 px-3 text-xs font-semibold rounded-lg border border-indigo-600 bg-indigo-600 text-white transition flex items-center justify-center gap-1.5 shadow-sm';
+                btn.innerHTML = '<span>✦ Режим «Солнце» (все 8 октантов сразу): ВКЛ</span>';
+            } else {
+                btn.className = 'mt-2 w-full py-1.5 px-3 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center justify-center gap-1.5';
+                btn.innerHTML = '<span>✦ Режим «Солнце» (все 8 октантов сразу): ВЫКЛ</span>';
+            }
+        }
+
+        function resetViewport() {
+            painter.panX = 0;
+            painter.panY = 0;
+            painter.cellSize = 22;
+            document.getElementById('zoom-slider').value = 22;
+            document.getElementById('zoom-label').textContent = '22 px';
+            painter.render(appState);
+        }
+
+        function syncInputsFromState() {
+            document.getElementById('in-x0').value = appState.x0;
+            document.getElementById('in-y0').value = appState.y0;
+            document.getElementById('in-x1').value = appState.x1;
+            document.getElementById('in-y1').value = appState.y1;
+            document.getElementById('in-xc').value = appState.xc;
+            document.getElementById('in-yc').value = appState.yc;
+            document.getElementById('in-r').value = appState.r;
+            document.getElementById('in-cpx0').value = appState.cpx0;
+            document.getElementById('in-cpy0').value = appState.cpy0;
+            document.getElementById('in-cpx1').value = appState.cpx1;
+            document.getElementById('in-cpy1').value = appState.cpy1;
+            document.getElementById('in-cpx2').value = appState.cpx2;
+            document.getElementById('in-cpy2').value = appState.cpy2;
+        }
+
+        function bindEvents() {
+            // Выбор алгоритма
+            document.querySelectorAll('input[name="algorithm"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    appState.algorithm = e.target.value;
+                    document.getElementById('inputs-line').classList.toggle('hidden',
+                        appState.algorithm === 'bresenhamCircle' || appState.algorithm === 'castlePiteway');
+                    document.getElementById('inputs-circle').classList.toggle('hidden',
+                        appState.algorithm !== 'bresenhamCircle');
+                    document.getElementById('inputs-cp').classList.toggle('hidden',
+                        appState.algorithm !== 'castlePiteway');
+                    updateScene();
+                });
+            });
+
+            // Поля ввода координат
+            const inputBindings = [
+                ['in-x0', 'x0'], ['in-y0', 'y0'], ['in-x1', 'x1'], ['in-y1', 'y1'],
+                ['in-xc', 'xc'], ['in-yc', 'yc'], ['in-r', 'r'],
+                ['in-cpx0', 'cpx0'], ['in-cpy0', 'cpy0'],
+                ['in-cpx1', 'cpx1'], ['in-cpy1', 'cpy1'],
+                ['in-cpx2', 'cpx2'], ['in-cpy2', 'cpy2']
+            ];
+            inputBindings.forEach(([id, key]) => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    let val = parseInt(e.target.value, 10);
+                    if (isNaN(val)) return;
+                    if (key === 'r' && val < 1) val = 1;
+                    appState[key] = val;
+                    updateScene();
+                });
+            });
+
+            // Слайдер масштаба и чекбоксы сетки
+            document.getElementById('zoom-slider').addEventListener('input', (e) => {
+                painter.cellSize = parseInt(e.target.value, 10);
+                document.getElementById('zoom-label').textContent = `${painter.cellSize} px`;
+                painter.render(appState);
+            });
+
+            document.getElementById('chk-ideal-line').addEventListener('change', (e) => {
+                painter.showIdealGeometry = e.target.checked;
+                painter.render(appState);
+            });
+            document.getElementById('chk-pixel-centers').addEventListener('change', (e) => {
+                painter.showPixelCenters = e.target.checked;
+                painter.render(appState);
+            });
+            document.getElementById('chk-alpha-values').addEventListener('change', (e) => {
+                painter.showAlphaValues = e.target.checked;
+                painter.render(appState);
+            });
+
+            // Интерактив на Canvas (мышь и тач)
+            const getPointerPos = (e) => {
+                const rect = canvasEl.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+
+            const onPointerDown = (e) => {
+                const pos = getPointerPos(e);
+                const gridPos = painter.screenToGrid(pos.x, pos.y);
+
+                // Правая кнопка или Shift -> панорамирование
+                if (e.button === 2 || e.shiftKey) {
+                    appState.isPanning = true;
+                    appState.panStart = { x: pos.x - painter.panX, y: pos.y - painter.panY };
+                    return;
+                }
+
+                if (appState.fanMode) return;
+
+                // Проверяем захват контрольной точки (в радиусе 1 ячейки)
+                const isNear = (hx, hy) => Math.abs(gridPos.x - hx) <= 1 && Math.abs(gridPos.y - hy) <= 1;
+
+                if (appState.algorithm === 'bresenhamCircle') {
+                    if (isNear(appState.xc + appState.r, appState.yc)) appState.draggingHandle = 'circleR';
+                    else if (isNear(appState.xc, appState.yc)) appState.draggingHandle = 'circleC';
+                } else if (appState.algorithm === 'castlePiteway') {
+                    if (isNear(appState.cpx0, appState.cpy0)) appState.draggingHandle = 'cp0';
+                    else if (isNear(appState.cpx1, appState.cpy1)) appState.draggingHandle = 'cp1';
+                    else if (isNear(appState.cpx2, appState.cpy2)) appState.draggingHandle = 'cp2';
+                } else {
+                    if (isNear(appState.x0, appState.y0)) appState.draggingHandle = 'p0';
+                    else if (isNear(appState.x1, appState.y1)) appState.draggingHandle = 'p1';
+                }
+
+                if (!appState.draggingHandle) {
+                    appState.isPanning = true;
+                    appState.panStart = { x: pos.x - painter.panX, y: pos.y - painter.panY };
+                }
+            };
+
+            const onPointerMove = (e) => {
+                const pos = getPointerPos(e);
+                const gridPos = painter.screenToGrid(pos.x, pos.y);
+                document.getElementById('cursor-coords').textContent = `(${gridPos.x}, ${gridPos.y})`;
+
+                if (appState.isPanning) {
+                    painter.panX = pos.x - appState.panStart.x;
+                    painter.panY = pos.y - appState.panStart.y;
+                    painter.render(appState);
+                    return;
+                }
+
+                if (appState.draggingHandle) {
+                    const clamp = (v) => Math.max(-60, Math.min(60, v));
+                    const gx = clamp(gridPos.x);
+                    const gy = clamp(gridPos.y);
+
+                    if (appState.draggingHandle === 'p0') { appState.x0 = gx; appState.y0 = gy; }
+                    else if (appState.draggingHandle === 'p1') { appState.x1 = gx; appState.y1 = gy; }
+                    else if (appState.draggingHandle === 'circleC') { appState.xc = gx; appState.yc = gy; }
+                    else if (appState.draggingHandle === 'circleR') {
+                        const dist = Math.round(Math.hypot(gx - appState.xc, gy - appState.yc));
+                        appState.r = Math.max(1, Math.min(40, dist));
+                    }
+                    else if (appState.draggingHandle === 'cp0') { appState.cpx0 = gx; appState.cpy0 = gy; }
+                    else if (appState.draggingHandle === 'cp1') { appState.cpx1 = gx; appState.cpy1 = gy; }
+                    else if (appState.draggingHandle === 'cp2') { appState.cpx2 = gx; appState.cpy2 = gy; }
+
+                    syncInputsFromState();
+                    updateScene();
+                }
+            };
+
+            const onPointerUp = () => {
+                appState.draggingHandle = null;
+                appState.isPanning = false;
+            };
+
+            canvasEl.addEventListener('mousedown', onPointerDown);
+            window.addEventListener('mousemove', onPointerMove);
+            window.addEventListener('mouseup', onPointerUp);
+            canvasEl.addEventListener('contextmenu', e => e.preventDefault());
+
+            canvasEl.addEventListener('touchstart', onPointerDown, { passive: true });
+            canvasEl.addEventListener('touchmove', onPointerMove, { passive: true });
+            canvasEl.addEventListener('touchend', onPointerUp);
+
+            // Масштабирование колесом мыши
+            canvasEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 2 : -2;
+                const nextZoom = Math.max(10, Math.min(44, painter.cellSize + delta));
+                if (nextZoom !== painter.cellSize) {
+                    painter.cellSize = nextZoom;
+                    document.getElementById('zoom-slider').value = nextZoom;
+                    document.getElementById('zoom-label').textContent = `${nextZoom} px`;
+                    painter.render(appState);
+                }
+            }, { passive: false });
+
+            window.addEventListener('resize', () => {
+                painter.render(appState);
+                renderBenchmarkCharts();
+            });
+        }
+
+        let benchmarkData = {
+            countSeries: null,
+            lengthSeries: null,
+            main100k: null
+        };
+        function createSeededRng(seed) {
+            return function() {
+                let t = seed += 0x6D2B79F5;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        async function runFullBenchmarkSuite() {
+            const btn = document.getElementById('btn-run-bench');
+            const progWrap = document.getElementById('bench-progress-wrapper');
+            const progBar = document.getElementById('bench-progress-bar');
+            const progPct = document.getElementById('bench-percent');
+            const progText = document.getElementById('bench-status-text');
+
+            btn.disabled = true;
+            btn.classList.add('opacity-60', 'cursor-not-allowed');
+            progWrap.classList.remove('hidden');
+
+            const updateProg = async (pct, text) => {
+                progBar.style.width = `${pct}%`;
+                progPct.textContent = `${pct}%`;
+                progText.textContent = text;
+                await new Promise(r => setTimeout(r, 25)); // даем браузеру обновить UI
+            };
+
+            const benchGrid = new VirtualGrid(512, 512, true);
+            benchGrid.recordDebug = false; // отключаем запись отладки для чистого замера
+
+            // 1. Предварительная генерация массивов координат для 100 000 отрезков (во всех 8 октантах)
+            await updateProg(10, 'Генерация выборки из 100 000 отрезков во всех 8 октантах и 50 000 окружностей...');
+            const rng = createSeededRng(42);
+            const N_LINES = 100000;
+            const linesX0 = new Int16Array(N_LINES);
+            const linesY0 = new Int16Array(N_LINES);
+            const linesX1 = new Int16Array(N_LINES);
+            const linesY1 = new Int16Array(N_LINES);
+
+            for (let i = 0; i < N_LINES; i++) {
+                const angle = rng() * Math.PI * 2;
+                const len = 40 + rng() * 180; // средняя длина ~130 пикс во всех 8 октантах
+                const cx = Math.floor((rng() - 0.5) * 100);
+                const cy = Math.floor((rng() - 0.5) * 100);
+                linesX0[i] = cx;
+                linesY0[i] = cy;
+                linesX1[i] = Math.round(cx + Math.cos(angle) * len);
+                linesY1[i] = Math.round(cy + Math.sin(angle) * len);
+            }
+
+            const N_CIRCLES = 50000;
+            const circXc = new Int16Array(N_CIRCLES);
+            const circYc = new Int16Array(N_CIRCLES);
+            const circR = new Int16Array(N_CIRCLES);
+            for (let i = 0; i < N_CIRCLES; i++) {
+                circXc[i] = Math.floor((rng() - 0.5) * 120);
+                circYc[i] = Math.floor((rng() - 0.5) * 120);
+                circR[i] = 5 + Math.floor(rng() * 140);
+            }
+
+            // JIT-прогрев движка V8/SpiderMonkey
+            for (let i = 0; i < 1000; i++) {
+                RasterEngine.stepByStepLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                RasterEngine.ddaLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                RasterEngine.bresenhamLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                RasterEngine.wuLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                RasterEngine.bresenhamCircle(circXc[i], circYc[i], circR[i], benchGrid);
+            }
+
+            // 2. Серия замеров зависимости времени от количества отрезков (10k .. 100k)
+            const counts = [10000, 25000, 50000, 75000, 100000];
+            const countResults = {
+                counts,
+                step: [],
+                dda: [],
+                bres: [],
+                wu: []
+            };
+
+            let totalPixelsMap = { step: 0, dda: 0, bres: 0, wu: 0, circle: 0 };
+
+            for (let cIdx = 0; cIdx < counts.length; cIdx++) {
+                const count = counts[cIdx];
+                await updateProg(20 + cIdx * 10, `Замер серии N = ${count.toLocaleString('ru-RU')} отрезков...`);
+
+                // Пошаговый
+                benchGrid.clear();
+                let t0 = performance.now();
+                for (let i = 0; i < count; i++) RasterEngine.stepByStepLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                let t1 = performance.now();
+                countResults.step.push(t1 - t0);
+                if (count === 100000) totalPixelsMap.step = count * 130;
+
+                // ЦДА
+                benchGrid.clear();
+                t0 = performance.now();
+                for (let i = 0; i < count; i++) RasterEngine.ddaLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                t1 = performance.now();
+                countResults.dda.push(t1 - t0);
+                if (count === 100000) totalPixelsMap.dda = count * 130;
+
+                // Брезенхем
+                benchGrid.clear();
+                t0 = performance.now();
+                for (let i = 0; i < count; i++) RasterEngine.bresenhamLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                t1 = performance.now();
+                countResults.bres.push(t1 - t0);
+                if (count === 100000) totalPixelsMap.bres = count * 130;
+
+                // Ву
+                benchGrid.clear();
+                t0 = performance.now();
+                for (let i = 0; i < count; i++) RasterEngine.wuLine(linesX0[i], linesY0[i], linesX1[i], linesY1[i], benchGrid);
+                t1 = performance.now();
+                countResults.wu.push(t1 - t0);
+                if (count === 100000) totalPixelsMap.wu = count * 130 * 2;
+            }
+
+            // 3. Замер 50 000 окружностей Брезенхема
+            await updateProg(75, 'Замер генерации 50 000 окружностей (Брезенхем)...');
+            benchGrid.clear();
+            let tc0 = performance.now();
+            for (let i = 0; i < N_CIRCLES; i++) {
+                RasterEngine.bresenhamCircle(circXc[i], circYc[i], circR[i], benchGrid);
+            }
+            let tc1 = performance.now();
+            const circle50kTime = tc1 - tc0;
+            totalPixelsMap.circle = N_CIRCLES * 420; // средняя длина окружности ~ 2*pi*75
+
+            // 4. Серия замеров зависимости времени от длины отрезка (50 000 отрезков фиксированной длины)
+            await updateProg(88, 'Замер зависимости времени от длины отрезка (L = 10..350 px)...');
+            const lengths = [10, 50, 100, 200, 350];
+            const lengthResults = {
+                lengths,
+                step: [],
+                dda: [],
+                bres: [],
+                wu: []
+            };
+            const M_LEN = 50000;
+
+            for (const L of lengths) {
+                const lx0 = new Int16Array(M_LEN);
+                const ly0 = new Int16Array(M_LEN);
+                const lx1 = new Int16Array(M_LEN);
+                const ly1 = new Int16Array(M_LEN);
+                for (let i = 0; i < M_LEN; i++) {
+                    const ang = (i / M_LEN) * Math.PI * 2;
+                    lx0[i] = 0;
+                    ly0[i] = 0;
+                    lx1[i] = Math.round(Math.cos(ang) * L);
+                    ly1[i] = Math.round(Math.sin(ang) * L);
+                }
+
+                let t0 = performance.now();
+                for (let i = 0; i < M_LEN; i++) RasterEngine.stepByStepLine(lx0[i], ly0[i], lx1[i], ly1[i], benchGrid);
+                lengthResults.step.push(performance.now() - t0);
+
+                t0 = performance.now();
+                for (let i = 0; i < M_LEN; i++) RasterEngine.ddaLine(lx0[i], ly0[i], lx1[i], ly1[i], benchGrid);
+                lengthResults.dda.push(performance.now() - t0);
+
+                t0 = performance.now();
+                for (let i = 0; i < M_LEN; i++) RasterEngine.bresenhamLine(lx0[i], ly0[i], lx1[i], ly1[i], benchGrid);
+                lengthResults.bres.push(performance.now() - t0);
+
+                t0 = performance.now();
+                for (let i = 0; i < M_LEN; i++) RasterEngine.wuLine(lx0[i], ly0[i], lx1[i], ly1[i], benchGrid);
+                lengthResults.wu.push(performance.now() - t0);
+            }
+
+            await updateProg(100, 'Бенчмарк завершен! Построение графиков и таблицы отчета.');
+
+            const step100 = countResults.step[4];
+            const dda100 = countResults.dda[4];
+            const bres100 = countResults.bres[4];
+            const wu100 = countResults.wu[4];
+
+            benchmarkData = {
+                countSeries: countResults,
+                lengthSeries: lengthResults,
+                main100k: { step100, dda100, bres100, wu100, circle50kTime }
+            };
+
+            // Обновление карточек
+            document.getElementById('res-step-100k').textContent = `${step100.toFixed(1)} мс`;
+            document.getElementById('res-step-rate').textContent = `${(100 / (step100 / 1000)).toFixed(0)} тыс. отр/с`;
+
+            document.getElementById('res-dda-100k').textContent = `${dda100.toFixed(1)} мс`;
+            document.getElementById('res-dda-rate').textContent = `${(100 / (dda100 / 1000)).toFixed(0)} тыс. отр/с`;
+
+            document.getElementById('res-bres-100k').textContent = `${bres100.toFixed(1)} мс`;
+            document.getElementById('res-bres-rate').textContent = `${(100 / (bres100 / 1000)).toFixed(0)} тыс. отр/с`;
+
+            document.getElementById('res-wu-100k').textContent = `${wu100.toFixed(1)} мс`;
+            document.getElementById('res-wu-rate').textContent = `${(100 / (wu100 / 1000)).toFixed(0)} тыс. отр/с`;
+
+            document.getElementById('res-circle-50k').textContent = `${circle50kTime.toFixed(1)} мс`;
+            document.getElementById('res-circle-rate').textContent = `${(50 / (circle50kTime / 1000)).toFixed(0)} тыс. окр/с`;
+
+            // Заполнение сводной таблицы
+            const rows = [
+                { name: 'Пошаговый (Step-by-Step)', type: 'Отрезки (8 октантов)', count: '100 000', time: step100, px: totalPixelsMap.step, ratio: (step100 / bres100).toFixed(2) + 'x медленнее' },
+                { name: 'Алгоритм ЦДА (DDA)', type: 'Отрезки (8 октантов)', count: '100 000', time: dda100, px: totalPixelsMap.dda, ratio: (dda100 / bres100).toFixed(2) + 'x медленнее' },
+                { name: 'Алгоритм Брезенхема', type: 'Отрезки (8 октантов)', count: '100 000', time: bres100, px: totalPixelsMap.bres, ratio: '1.00x (Эталон)' },
+                { name: 'Алгоритм Ву (Anti-Aliasing)', type: 'Сглаженные отрезки', count: '100 000', time: wu100, px: totalPixelsMap.wu, ratio: (wu100 / bres100).toFixed(2) + 'x (2 пикс/шаг)' },
+                { name: 'Брезенхем (Окружность)', type: 'Окружности (R = 5..145)', count: '50 000', time: circle50kTime, px: totalPixelsMap.circle, ratio: '8-кратная симметрия' }
+            ];
+
+            document.getElementById('bench-summary-body').innerHTML = rows.map(r => {
+                const mpix = ((r.px / 1e6) / (r.time / 1000)).toFixed(1);
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-sans font-semibold text-slate-800">${r.name}</td>
+                        <td class="p-3 font-sans text-slate-600">${r.type}</td>
+                        <td class="p-3">${r.count}</td>
+                        <td class="p-3 font-bold text-indigo-700">${r.time.toFixed(2)} мс</td>
+                        <td class="p-3 text-slate-600">~${(r.px / 1e6).toFixed(2)} млн</td>
+                        <td class="p-3 font-semibold text-emerald-700">${mpix} Мпикс/с</td>
+                        <td class="p-3 text-slate-600">${r.ratio}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            renderBenchmarkCharts();
+
+            btn.disabled = false;
+            btn.classList.remove('opacity-60', 'cursor-not-allowed');
+            showToast('Стресс-тестирование (100k отрезков + 50k окружностей) успешно завершено!');
+        }
+
+        /**
+         * Отрисовка линейных графиков производительности на Canvas
+         */
+        function drawLineChart(canvasId, xLabels, seriesList, xTitle, yTitle) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(rect.width * dpr);
+            canvas.height = Math.round(rect.height * dpr);
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const W = rect.width;
+            const H = rect.height;
+            const pad = { top: 28, right: 20, bottom: 42, left: 54 };
+            const plotW = W - pad.left - pad.right;
+            const plotH = H - pad.top - pad.bottom;
+
+            ctx.clearRect(0, 0, W, H);
+
+            if (!seriesList || seriesList.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '12px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Запустите бенчмарк для построения графика', W / 2, H / 2);
+                return;
+            }
+
+            let maxY = 0;
+            seriesList.forEach(s => s.data.forEach(v => { if (v > maxY) maxY = v; }));
+            maxY = Math.ceil(maxY * 1.15) || 10;
+
+            // Горизонтальная сетка и ось Y
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#64748b';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            const gridSteps = 5;
+            for (let i = 0; i <= gridSteps; i++) {
+                const val = (maxY / gridSteps) * i;
+                const y = pad.top + plotH - (i / gridSteps) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(pad.left, y);
+                ctx.lineTo(pad.left + plotW, y);
+                ctx.stroke();
+                ctx.fillText(val.toFixed(0), pad.left - 8, y);
+            }
+
+            // Оси X и Y
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(pad.left, pad.top);
+            ctx.lineTo(pad.left, pad.top + plotH);
+            ctx.lineTo(pad.left + plotW, pad.top + plotH);
+            ctx.stroke();
+
+            // Подписи X
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            xLabels.forEach((lbl, idx) => {
+                const x = pad.left + (idx / (xLabels.length - 1)) * plotW;
+                ctx.fillText(lbl, x, pad.top + plotH + 8);
+            });
+
+            // Заголовки осей
+            ctx.font = 'bold 11px "Inter", sans-serif';
+            ctx.fillStyle = '#334155';
+            ctx.fillText(xTitle, pad.left + plotW / 2, H - 15);
+
+            ctx.save();
+            ctx.translate(14, pad.top + plotH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(yTitle, 0, 0);
+            ctx.restore();
+
+            // Линии графиков
+            seriesList.forEach(s => {
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                s.data.forEach((val, idx) => {
+                    const x = pad.left + (idx / (xLabels.length - 1)) * plotW;
+                    const y = pad.top + plotH - (val / maxY) * plotH;
+                    if (idx === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+
+                // Узлы
+                s.data.forEach((val, idx) => {
+                    const x = pad.left + (idx / (xLabels.length - 1)) * plotW;
+                    const y = pad.top + plotH - (val / maxY) * plotH;
+                    ctx.fillStyle = s.color;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            });
+
+            // Легенда сверху
+            let legendX = pad.left;
+            ctx.font = '600 10px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            seriesList.forEach(s => {
+                ctx.fillStyle = s.color;
+                ctx.fillRect(legendX, 8, 12, 4);
+                ctx.fillStyle = '#1e293b';
+                ctx.fillText(s.label, legendX + 16, 10);
+                legendX += ctx.measureText(s.label).width + 32;
+            });
+        }
+
+        function renderBenchmarkCharts() {
+            if (!benchmarkData.countSeries) {
+                drawLineChart('chart-count', [], [], 'Количество отрезков', 'Время (мс)');
+                drawLineChart('chart-length', [], [], 'Длина отрезка (пикс.)', 'Время (мс)');
+                return;
+            }
+
+            const cs = benchmarkData.countSeries;
+            drawLineChart(
+                'chart-count',
+                cs.counts.map(c => `${c / 1000}k`),
+                [
+                    { label: 'Пошаговый', color: '#e11d48', data: cs.step },
+                    { label: 'ЦДА (DDA)', color: '#d97706', data: cs.dda },
+                    { label: 'Ву (AA)', color: '#4f46e5', data: cs.wu },
+                    { label: 'Брезенхем', color: '#059669', data: cs.bres }
+                ],
+                'Количество отрезков (шт.)',
+                'Время (мс)'
+            );
+
+            const ls = benchmarkData.lengthSeries;
+            drawLineChart(
+                'chart-length',
+                ls.lengths.map(l => `${l} px`),
+                [
+                    { label: 'Пошаговый', color: '#e11d48', data: ls.step },
+                    { label: 'ЦДА (DDA)', color: '#d97706', data: ls.dda },
+                    { label: 'Ву (AA)', color: '#4f46e5', data: ls.wu },
+                    { label: 'Брезенхем', color: '#059669', data: ls.bres }
+                ],
+                'Длина отрезка (пиксели)',
+                'Время (мс)'
+            );
+        }
+
+        const TEN_LINE_TESTS = [
+            { id: 1, name: 'Октант 1 (0 < Δy < Δx)', x0: 0, y0: 0, x1: 6, y1: 2, expected: '(0,0) (1,0) (2,1) (3,1) (4,1) (5,2) (6,2)' },
+            { id: 2, name: 'Октант 2 (0 < Δx < Δy)', x0: 0, y0: 0, x1: 2, y1: 6, expected: '(0,0) (0,1) (1,2) (1,3) (1,4) (2,5) (2,6)' },
+            { id: 3, name: 'Октант 3 (-Δx < Δy, Δx < 0)', x0: 0, y0: 0, x1: -2, y1: 6, expected: '(0,0) (0,1) (-1,2) (-1,3) (-1,4) (-2,5) (-2,6)' },
+            { id: 4, name: 'Октант 4 (Δy < -Δx, Δx < 0)', x0: 0, y0: 0, x1: -6, y1: 2, expected: '(0,0) (-1,0) (-2,1) (-3,1) (-4,1) (-5,2) (-6,2)' },
+            { id: 5, name: 'Октант 5 (Δx < Δy < 0)', x0: 0, y0: 0, x1: -6, y1: -2, expected: '(0,0) (-1,0) (-2,-1) (-3,-1) (-4,-1) (-5,-2) (-6,-2)' },
+            { id: 6, name: 'Октант 6 (Δy < Δx < 0)', x0: 0, y0: 0, x1: -2, y1: -6, expected: '(0,0) (0,-1) (-1,-2) (-1,-3) (-1,-4) (-2,-5) (-2,-6)' },
+            { id: 7, name: 'Октант 7 (Δy < -Δx < 0)', x0: 0, y0: 0, x1: 2, y1: -6, expected: '(0,0) (0,-1) (1,-2) (1,-3) (1,-4) (2,-5) (2,-6)' },
+            { id: 8, name: 'Октант 8 (-Δx < Δy < 0)', x0: 0, y0: 0, x1: 6, y1: -2, expected: '(0,0) (1,0) (2,-1) (3,-1) (4,-1) (5,-2) (6,-2)' },
+            { id: 9, name: 'Горизонтальный и вертикальный', x0: -4, y0: 3, x1: 2, y1: 3, expected: '(-4,3) (-3,3) (-2,3) (-1,3) (0,3) (1,3) (2,3)' },
+            { id: 10, name: 'Диагональный (Δx = Δy)', x0: -2, y0: -2, x1: 3, y1: 3, expected: '(-2,-2) (-1,-1) (0,0) (1,1) (2,2) (3,3)' }
+        ];
+
+        function initTenTestsTable() {
+            const tbody = document.getElementById('ten-tests-body');
+            tbody.innerHTML = TEN_LINE_TESTS.map(t => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-2.5 font-bold text-slate-700">#${t.id}</td>
+                    <td class="p-2.5 font-sans font-medium text-slate-800">${t.name}</td>
+                    <td class="p-2.5 text-indigo-700">(${t.x0}, ${t.y0})</td>
+                    <td class="p-2.5 text-rose-700">(${t.x1}, ${t.y1})</td>
+                    <td class="p-2.5 text-slate-500">Δx=${t.x1 - t.x0}, Δy=${t.y1 - t.y0}</td>
+                    <td class="p-2.5 text-[11px] text-slate-600">${t.expected}</td>
+                    <td class="p-2.5" id="test-status-${t.id}">
+                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-sans">Не проверен</span>
+                    </td>
+                    <td class="p-2.5 text-right">
+                        <button onclick="loadTestToCanvas(${t.id})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white font-sans font-semibold transition">
+                            На холст →
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function loadTestToCanvas(testId) {
+            const t = TEN_LINE_TESTS.find(item => item.id === testId);
+            if (!t) return;
+            appState.fanMode = false;
+            updateFanButtonUI();
+            if (appState.algorithm === 'bresenhamCircle' || appState.algorithm === 'castlePiteway') {
+                appState.algorithm = 'bresenhamLine';
+                document.querySelector('input[value="bresenhamLine"]').checked = true;
+                document.getElementById('inputs-line').classList.remove('hidden');
+                document.getElementById('inputs-circle').classList.add('hidden');
+                document.getElementById('inputs-cp').classList.add('hidden');
+            }
+            appState.x0 = t.x0;
+            appState.y0 = t.y0;
+            appState.x1 = t.x1;
+            appState.y1 = t.y1;
+            syncInputsFromState();
+            switchTab('canvas');
+            updateScene();
+            showToast(`Загружен Тест #${t.id}: ${t.name}`);
+        }
+
+        function verifyAllTenTests() {
+            const testGrid = new VirtualGrid(64, 64, true);
+            testGrid.recordDebug = true;
+            let passed = 0;
+
+            TEN_LINE_TESTS.forEach(t => {
+                testGrid.clear();
+                RasterEngine.bresenhamLine(t.x0, t.y0, t.x1, t.y1, testGrid);
+                const actualStr = testGrid.debugSteps.map(s => `(${s.x},${s.y})`).join(' ');
+                const isOk = actualStr === t.expected;
+                if (isOk) passed++;
+
+                const cell = document.getElementById(`test-status-${t.id}`);
+                cell.innerHTML = isOk
+                    ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-sans font-semibold">✓ PASS</span>`
+                    : `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-sans font-semibold">✗ FAIL</span>`;
+            });
+
+            showToast(`Автопроверка завершена: пройдено ${passed} из ${TEN_LINE_TESTS.length} тестов!`);
+        }
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 transition-all duration-300';
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+        window.onload = function () {
+            bindEvents();
+            initTenTestsTable();
+            updateScene();
+        };
+    </script>
+</body>
+</html>
